@@ -17,10 +17,10 @@
 // brings it, every arrow drawn from its tail.
 
 import:
-  "slidehelpers.rhm" open
+  "slidehelpers/main.rhm" open
   "theme.rhm" open
   "egraph.rhm" open
-  "magicmove.rhm" open
+  "slidehelpers/magicmove.rhm" open
   pict as pc
   draw
 
@@ -128,4 +128,4 @@ fun chaos_parts(~at: at :~ List, ~width: want_w :: Real, ~height: want_h :: Real
 fun chaos_wire(layer :: pc.Pict, es :~ List, at :~ Map) :: pc.Pict:
   for values(q :~ pc.Pict = layer) (e :~ List in es):
     skip_when e[0] != #'chaos_edge
-    arrow(~on: q, at[e[1]], at[e[2]], ~color: e[3], ~line_width: e[4], ~gap: 4)
+    arrow(~on: q, at[e[1]], at[e[2]], ~color: e[3], ~line_width: e[4])

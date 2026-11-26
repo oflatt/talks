@@ -14,7 +14,7 @@
 // arrows would aim where the nodes were.
 
 import:
-  "slidehelpers.rhm" open
+  "slidehelpers/main.rhm" open
   "theme.rhm" open
   "egraph.rhm" open
   pict as pc
@@ -139,7 +139,7 @@ fun backdrop(~alpha: alpha :: Real = 0.16, ~walk_alpha: walk_alpha :: Real = 0.3
   def ghosts = placed(all_keys, ~ghost: #true)
   fun wires(pairs :: List, ~color: color, ~line_width: lw :: Real) :: pc.Pict:
     arrows(~on: ghosts, (for List ([a, b] in pairs): [nodes[a], nodes[b]]),
-           ~color: color, ~line_width: lw, ~gap: 4)
+           ~color: color, ~line_width: lw)
   def classes:
     for values(q :~ pc.Pict = board) ([a, b] in class_pairs):
       def [ax, ay] = spots[a]

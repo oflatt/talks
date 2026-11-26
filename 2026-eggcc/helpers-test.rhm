@@ -1,0 +1,78 @@
+#lang rhombus
+// Regression checks for defaults and the outline's configurable, captured style.
+// The full deck's pixels and timing are checked separately with snapshot.rhm.
+import:
+  "slidehelpers/main.rhm" open
+  "slidehelpers/deckstyle.rhm" open
+  "slidehelpers/write.rhm" open
+  "starter.rhm" as starter
+  pict as pc
+  pict/text as text
+  draw
+  lib("rackunit/main.rkt") as test
+  lib("racket/base.rkt") as rkt
+
+// Make a failed assertion fail the command as well as print its diagnostic.
+def report_failure = test.#{current-check-handler}()
+test.#{current-check-handler}(fun (exn): report_failure(exn); rkt.exit(1))
+
+fun pixels(p :: pc.Pict):
+  def bm = draw.Bitmap([math.exact(math.ceiling(p.width)),
+                        math.exact(math.ceiling(p.height))])
+  p.draw(bm.make_dc())
+  bm.argb_pixels()
+
+fun same_pixels(a :: pc.Pict, b :: pc.Pict, label :: String):
+  test.#{check-true}(rkt.#{equal?}(pixels(a), pixels(b)), label)
+
+// A bubble's default padding and the arrival's bounds are independent of prose.
+def child = pc.rectangle(~width: 40, ~height: 20, ~fill: "red")
+def bubble = make_bubble(child)
+test.#{check-=}(bubble.width, 88, 0)
+test.#{check-=}(bubble.height, 68, 0)
+def base = pc.blank(~width: 300, ~height: 200)
+def revealed = reveal(base, child)
+test.#{check-equal?}(revealed.duration, 2)
+def (x, y) = pc.Find.top_left(child).in(settled(revealed))
+test.#{check-=}(x, 0, 0)
+test.#{check-=}(y, 0, 0)
+test.#{check-equal?}(arrival_of(frame_box(100, 80)).kind, #'fade)
+
+// Friendly title coordinates and the old Keynote coordinates draw identically.
+same_pixels(titled("Title"), titled("Title", ~box: [95.0, 85.0], ~tag: "legacy"), "default title")
+same_pixels(titled("Title", ~at: [120.0, 100.0]), titled("Title", ~box: [116.0, 115.0]), "title coordinates")
+same_pixels(frame_box(200, 100, ~radius: -0.06), frame_box(200, 100, ~rounded: 6000), "frame radius")
+
+// More than nine sections used to exhaust the fixed eight-bar spine. A tall
+// canvas gives this intentionally long outline enough room, including its halo.
+def sections = for List (i in 0..10): "Section " +& (i + 1)
+def tall = pc.blank(~width: 1920, ~height: 2000)
+def palette = ["red", "blue"]
+def outline = outline_to_header(sections, ~at: 0, ~canvas: tall,
+                                ~font: prose_face, ~palette: palette)
+test.#{check-equal?}(outline.duration, 2)
+for (e in 0..outline.duration):
+  for (n in [0.0, 0.5, 1.0]):
+    def frame = outline.snapshot(e, n)
+    test.#{check-=}(frame.width, 1920, 0)
+    test.#{check-=}(frame.height, 2000, 0)
+    pixels(frame)
+// Outline labels and numerals must retain the chosen font during animation.
+def sample = pixels(outline.snapshot(0, 0.5))
+parameterize { text.current_font: code_face }:
+  test.#{check-true}(rkt.#{equal?}(pixels(outline.snapshot(0, 0.5)), sample))
+def head = section_header(sections, ~at: 0, ~canvas: tall, ~font: prose_face, ~palette: palette)
+same_pixels(settled(outline), head, "outline/header handoff")
+test.#{check-exn}(fun (e): #true,
+                  fun (): section_header([], ~at: 0, ~canvas: tall))
+test.#{check-exn}(fun (e): #true,
+                  fun (): section_header(sections, ~at: 10, ~canvas: tall))
+test.#{check-exn}(fun (e): #true,
+                  fun (): section_header(sections, ~at: 0, ~canvas: tall, ~palette: []))
+
+// The starter builds without importing Eggcc's palette, artwork, or sections.
+for (mk in starter.all_slides):
+  def p :: pc.Pict = mk()
+  for (e in 0..p.duration):
+    pixels(p.snapshot(e, 0.5))
+println("helper checks passed")

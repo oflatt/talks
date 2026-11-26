@@ -3,7 +3,12 @@ import:
   pict as pc
   draw
   "write.rhm"
-  "slidehelpers.rhm".reword_between
+  "main.rhm".reword_between
+  "layout.rhm".as_pict
+  "layout.rhm".put
+  "write.rhm".lerp
+  "write.rhm".moving
+  "write.rhm".settled
 
 export:
   Frame
@@ -73,24 +78,15 @@ def band_edges = -1
 def band_nodes = 0
 def band_above = 1
 
-fun lerp(a :: Real, b :: Real, t :: Real) :: Real: a + (b - a) * t
-
 // A pict that animates -- one that writes itself out, say -- at a moment of its
 // own animation. Everything a press does to a pict other than bring it on is done
 // to the *settled* picture: a node on its way across the slide is a node that has
 // finished being drawn, and redrawing it while it travels is two animations at
 // once. Only a key the second frame has and the first does not is sampled as the
 // press runs, so a new thing writes itself on the press that brings it.
-fun moving(p :: pc.Pict) :: Boolean:
-  p.duration > 1 || p.epoch_extent(0) > 0
-fun settled(p :: pc.Pict) :: pc.Pict:
-  if moving(p) | p.snapshot(math.max(0, p.duration - 1), 1.0) | p
 fun sampled(p :: pc.Pict, n :: Real) :: pc.Pict:
   if moving(p) | p.snapshot(0, n) | p
-fun as_pict(q) :: pc.Pict: if q is_a pc.Pict | q | pc.Pict.from_handle(q)
 fun grab(m :~ Map, key): if m.has_key(key) | m[key] | #false
-fun put(base :: pc.Pict, p, x :: Real, y :: Real) :: pc.Pict:
-  pc.overlay(~horiz: #'left, ~vert: #'top, ~dx: x, ~dy: y, base, as_pict(p))
 
 // A frame's entry for one key: what to draw, where, and in which band.
 fun entry_band(e :~ List) :: Int: if e.length() > 3 | e[3] | 0

@@ -4,9 +4,9 @@
 // band that says which line a press is talking about.
 
 import:
-  "glide/runtime.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
   "theme.rhm" open
-  "write.rhm".popped
+  "slidehelpers/write.rhm".popped
   pict as pc
   draw
 
@@ -170,7 +170,7 @@ fun code_parts() :: Map:
       math.max(m, (l[#'states] :~ pc.Pict).width)
   def content_w = math.max((header[#'states] :~ pc.Pict).width, code_indent + body_w)
   def frame = frame_box(content_w + 2 * code_inset,
-                        (1 + lines.length()) * code_row + 2 * code_inset, ~arrive: #'fade)
+                        (1 + lines.length()) * code_row + 2 * code_inset)
   {#'frame: frame, #'header: header, #'lines: lines}
 
 // The box with its five lines -- the signature, then one per `update` -- in one

@@ -2,19 +2,19 @@
 // slide_dp: the statewalk DP algorithm run on the `update` example.
 
 import:
-  "glide/runtime.rhm" open
-  "slidehelpers.rhm" open
-  "magicmove.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
   "theme.rhm" open
   "codebox.rhm" open
   "egraph.rhm" open
   "chain.rhm" open
   "apply.rhm" open
   "chaos.rhm" open
-  "write.rhm".Arrival
-  "write.rhm".arriving
-  "write.rhm".write
-  "write.rhm".writer
+  "slidehelpers/write.rhm".Arrival
+  "slidehelpers/write.rhm".arriving
+  "slidehelpers/write.rhm".write
+  "slidehelpers/write.rhm".writer
   pict as pc
   draw
 
@@ -419,7 +419,7 @@ def key_idea:
                  [["per e-class", #'plain]]])
   // the face over the words, not beside them: the margin is taller than it is wide
   def content: robot_says(#'idea, words, ~sep: 10.0, ~above: #true, ~scale: 0.7)
-  { #'idea: [make_bubble(~color: talk_green, ~padding: 24.0, content),
+  { #'idea: [make_bubble(~color: talk_green, content),
              idea_at[0], idea_at[1], band_callout] }
 def idea_bubble :: pc.Pict = (key_idea[#'idea] :~ List)[0]
 
@@ -446,7 +446,7 @@ def bad_news:
     prose_stack([[["Bad news:", #'bold]],
                  [["exponential number", #'plain]],
                  [["of statewalks", #'plain]]])
-  { #'bad: [make_bubble(~color: talk_red, ~padding: 24.0,
+  { #'bad: [make_bubble(~color: talk_red,
                         robot_says(#'frown, words, ~sep: 12.0, ~above: #true, ~scale: 0.85)),
             1440.0, 590.0, band_callout] }
 
@@ -463,7 +463,7 @@ def parameterized:
                  [["solutions to", #'plain]],
                  [["NP-hard problems", #'plain]]])
   // written out rather than popped: the last word of the section, said slowly
-  { #'wand: [make_bubble(~color: talk_green, ~padding: 24.0, ~text: #'write,
+  { #'wand: [make_bubble(~color: talk_green, ~text: #'write,
                          pc.beside(~sep: 16.0, ~vert: #'center, wand(~size: 100.0), words)),
              100.0, 470.0, band_callout] }
 
@@ -531,7 +531,7 @@ fun slide_dp():
   fun want_at(spots :~ Map) :: Map:
     def [rx, ry] = spots[#'ret] :~ List
     { #'want: [bubble_at(as_pict(chain_plain[#'ret]).scale(dp_scale), ~spot: [rx, ry],
-                         ~body: want_body, ~color: talk_blue,
+                         ~body: want_body,
                          ~content: prose_stack([[["Want:", #'bold]],
                                                 [["extraction using", #'plain]],
                                                 [["a single state walk", #'plain]]])),
@@ -740,7 +740,7 @@ fun slide_collapse():
       prose_stack([[["Optimization:", #'bold]],
                    [["collapse by unique", #'plain]],
                    [["extractable set", #'plain]]])
-    { #'optimization: [make_bubble(~color: talk_green, ~padding: 24.0, words),
+    { #'optimization: [make_bubble(~color: talk_green, words),
                        100.0, 200.0, band_callout] }
   // and what an extractable set is, right of the graph: said once the word has been
   // used and before the first one is drawn
@@ -749,7 +749,7 @@ fun slide_collapse():
       prose_stack([[["extractable set", #'bold_italic], [":", #'plain]],
                    [["e-classes we could extract", #'plain]],
                    [["using a given ", #'plain], ["state walk", #'bold]]])
-    { #'definition: [make_bubble(~color: talk_blue, ~padding: 24.0, words),
+    { #'definition: [make_bubble(words),
                      1370.0, 240.0, band_callout] }
   // and what the two sets come to, said of the class they are both stored at: the
   // same bubble before the change and after it. Low in the left margin, so that its
@@ -768,8 +768,7 @@ fun slide_collapse():
     def [bw, bh] = verdict_box
     def words = pc.overlay(~horiz: #'left, ~vert: #'top, pc.blank(~width: bw, ~height: bh),
                            verdict_words(head, rest))
-    { #'verdict: [bubble_at(region, ~spot: [rx, ry], ~body: [150.0, 830.0],
-                            ~color: talk_blue, ~content: words),
+    { #'verdict: [bubble_at(region, ~spot: [rx, ry], ~body: [150.0, 830.0], ~content: words),
                   0.0, 0.0, band_callout] }
   def differ = verdict("different", "extractable sets")
   def same = verdict("same", "extractable set")

@@ -1,0 +1,304 @@
+#lang rhombus
+// Connect placed picts at their borders; draw or morph their connectors.
+import:
+  pict open
+  draw
+  "write.rhm" open
+  "style.rhm" open
+  "layout.rhm".as_pict
+
+export:
+  arrow
+  arrows
+  arrow_morph
+  drawn_arrow
+
+// How round a pict's corners are, as a share of its shorter side: what a node built
+// by `graph_node` says about itself, read through whatever has been wrapped round it
+// since -- a scale, a colour -- and 0 for anything that says nothing.
+fun corner_of(p :: Pict) :: Real:
+  def m = p.metadata()
+  cond
+  | m.has_key(#'corner): m[#'corner]
+  | p.children.length() == 1: corner_of(p.children[0])
+  | ~else: 0.0
+
+// Where a ray from the centre of a `w` by `h` box in direction (dx, dy) leaves
+// the box, as a multiple of (dx, dy). `corner` is how round the box's corners are,
+// as a share of the shorter side: a ray leaving through a corner meets the rounded
+// border inside the box's own corner, and an arrow aimed at the box would stop
+// short of the ink.
+fun border_scale(dx :: Real, dy :: Real, w :: Real, h :: Real,
+                 ~corner: corner :: Real = 0.0) :: Real:
+  def far = 1.0e9  // a ray with no run (or no rise) never reaches that pair of sides
+  def tx = if math.abs(dx) > 1.0e-9 | (w / 2) / math.abs(dx) | far
+  def ty = if math.abs(dy) > 1.0e-9 | (h / 2) / math.abs(dy) | far
+  def t_box = math.min(tx, ty)
+  def r = corner * math.min(w, h)
+  def px = dx * t_box
+  def py = dy * t_box
+  cond
+  | r <= 0.0 || math.abs(px) < w / 2 - r || math.abs(py) < h / 2 - r: t_box
+  | ~else:
+      // through a corner: where the ray meets the circle that rounds it
+      def cx = (if px < 0 | -1.0 | 1.0) * (w / 2 - r)
+      def cy = (if py < 0 | -1.0 | 1.0) * (h / 2 - r)
+      def dd = dx * dx + dy * dy
+      def dc = dx * cx + dy * cy
+      def disc = dc * dc - dd * (cx * cx + cy * cy - r * r)
+      if disc <= 0.0 | t_box | (dc + math.sqrt(disc)) / dd
+
+// Where a ray from the point (px, py) inside a `w` by `h` box, centred on the
+// origin, in direction (dx, dy), leaves the box, as a multiple of (dx, dy). The same
+// as `border_scale` but from a point off the centre: a line slid sideways from the
+// line of centres leaves the box somewhere else, and on a rounded corner somewhere
+// nearer the middle, and an end put where the centre line left it and slid across
+// hangs off the corner.
+fun border_exit(px :: Real, py :: Real, dx :: Real, dy :: Real, w :: Real, h :: Real,
+                ~corner: corner :: Real = 0.0) :: Real:
+  def far = 1.0e9
+  fun toward(p :: Real, d :: Real, half :: Real) :: Real:
+    cond
+    | d > 1.0e-9: (half - p) / d
+    | d < -1.0e-9: (-half - p) / d
+    | ~else: far
+  def t_box = math.min(toward(px, dx, w / 2), toward(py, dy, h / 2))
+  def r = corner * math.min(w, h)
+  def x1 = px + dx * t_box
+  def y1 = py + dy * t_box
+  cond
+  | r <= 0.0 || math.abs(x1) < w / 2 - r || math.abs(y1) < h / 2 - r: t_box
+  | ~else:
+      def cx = (if x1 < 0 | -1.0 | 1.0) * (w / 2 - r)
+      def cy = (if y1 < 0 | -1.0 | 1.0) * (h / 2 - r)
+      def ex = px - cx
+      def ey = py - cy
+      def a = dx * dx + dy * dy
+      def b = 2.0 * (ex * dx + ey * dy)
+      def c = ex * ex + ey * ey - r * r
+      def disc = b * b - 4.0 * a * c
+      if disc <= 0.0 | t_box | (0.0 - b + math.sqrt(disc)) / (2.0 * a)
+
+// A colour part way from one to another.
+fun lerp_color(a :: draw.Color, b :: draw.Color, t :: Real) :: draw.Color:
+  fun ch(x :: Real, y :: Real) :: Int:
+    math.min(255, math.max(0, math.exact(math.round(lerp(x, y, t)))))
+  draw.Color(ch(a.red, b.red), ch(a.green, b.green), ch(a.blue, b.blue),
+             lerp(a.alpha, b.alpha, t))
+
+// Both ends of the line `arrow` would draw between two picts on `on`, in `on`'s
+// own coordinates: from the border of `from` to the border of `to`, along the line
+// between their centres, `gap` clear of each, shifted sideways by `shift`, or from
+// and to wherever `~from_at` and `~to_at` say instead.
+fun arrow_ends(on :: Pict, from :: Pict, to :: Pict,
+               ~gap: gap :: Real = 0, ~shift: shift :: Real = 0,
+               ~from_at: from_at :: maybe(Find) = #false,
+               ~to_at: to_at :: maybe(Find) = #false) :: List:
+  def (fx, fy) = Find.center(from).in(on)
+  def (tx, ty) = Find.center(to).in(on)
+  def dx = tx - fx
+  def dy = ty - fy
+  def dist = math.max(1.0e-9, math.sqrt(dx * dx + dy * dy))
+  def ux = dx / dist
+  def uy = dy / dist
+  def px = -uy * shift
+  def py = ux * shift
+  // where the (slid) line leaves each box, measured along (dx, dy)
+  def tf = border_exit(px, py, dx, dy, from.width, from.height, ~corner: corner_of(from))
+  def tt = border_exit(px, py, 0.0 - dx, 0.0 - dy, to.width, to.height, ~corner: corner_of(to))
+  def (sx, sy):
+    if from_at
+    | (from_at :~ Find).in(on)
+    | values(fx + dx * tf + ux * gap + px, fy + dy * tf + uy * gap + py)
+  def (ex, ey):
+    if to_at
+    | (to_at :~ Find).in(on)
+    | values(tx - dx * tt - ux * gap + px, ty - dy * tt - uy * gap + py)
+  [sx, sy, ex, ey]
+
+// An arrowhead no longer than the line it is on can carry: on a short edge between
+// two close nodes, a head sized for the pen swallows the whole line.
+fun head_for(lw :: Real, requested :: maybe(Real), length :: Real) :: Real:
+  math.min(requested || 4 * lw, math.max(4.0, 0.45 * length))
+
+fun arrow(~on: on :: Pict,
+          from_in,
+          to_in,
+          ~style: style :: ConnectStyle = #'arrow,
+          ~color: color :: draw.Color || String = "black",
+          ~line_width: lw :: Real = 4,
+          // the original's 25 on a 6-wide line; `connect` itself defaults to 16
+          ~arrow_size: arrow_size :: maybe(Real) = #false,
+          ~line_style: line_style :: ConnectLineStyle = #'solid,
+          // clearance between each box and the line
+          ~gap: gap :: Real = 4,
+          // slide the whole line sideways, at right angles to itself. Two nodes
+          // can be joined by more than one edge -- an operand feeding an operator
+          // *and* an e-class saying they are the same value -- and without this the
+          // second lies exactly on top of the first.
+          ~shift: shift :: Real = 0,
+          // bow the line: the angle, in radians, its two ends leave and arrive at
+          // off the straight line between them, the same way at both ends, so that
+          // two edges between one pair of nodes can be told apart as two arcs
+          ~bend: bend :: Real = 0,
+          ~from_at: from_at :: maybe(Find) = #false,
+          ~to_at: to_at :: maybe(Find) = #false,
+          ~label: label :: maybe(Pict) = #false,
+          ~label_dx: label_dx :: Real = 0,
+          ~label_dy: label_dy :: Real = -10,
+          ~order: order :: OverlayOrder = #'front) :: Pict:
+  def from = as_pict(from_in)
+  def to = as_pict(to_in)
+  def (fx, fy) = Find.center(from).in(on)
+  def (tx, ty) = Find.center(to).in(on)
+  def dx = tx - fx
+  def dy = ty - fy
+  def dist = math.sqrt(dx * dx + dy * dy)
+  cond
+  | dist < 1.0e-9: on   // one on top of the other: nothing to draw
+  | bend != 0:
+      def [sx, sy, ex, ey] = arrow_ends(on, from, to, ~gap: gap, ~shift: shift,
+                                        ~from_at: from_at, ~to_at: to_at)
+      overlay(~horiz: #'left, ~vert: #'top, on,
+              bowed_arrow(on.width, on.height, sx, sy, ex, ey, bend,
+                          ~color: as_color(color), ~line_width: lw,
+                          ~head: head_for(lw, arrow_size, dist), ~drawn: smooth(current_draw())))
+  | ~else:
+      def [sx, sy, ex, ey] = arrow_ends(on, from, to, ~gap: gap, ~shift: shift,
+                                        ~from_at: from_at, ~to_at: to_at)
+      // How much of the line to draw: a fraction of the way along is a nearer far
+      // end. The head travels with the nib, which is what drawing an arrow looks
+      // like.
+      def drawn = smooth(current_draw())
+      def nx = lerp(sx, ex, drawn)
+      def ny = lerp(sy, ey, drawn)
+      def length = math.sqrt((ex - sx) * (ex - sx) + (ey - sy) * (ey - sy))
+      connect(~on: on, Find.abs(sx, sy), Find.abs(nx, ny),
+              ~style: style,
+              ~line: as_color(color),
+              ~line_width: lw,
+              ~arrow_size: head_for(lw, arrow_size, length),
+              ~line_style: line_style,
+              ~label: (if drawn >= 1.0 | label | #false),
+              ~label_dx: label_dx,
+              ~label_dy: label_dy,
+              ~order: order)
+
+// A bowed arrow from (sx, sy) to (ex, ey) on a layer `w` by `h`: a cubic whose ends
+// leave and arrive `bend` off the chord, drawn `drawn` of the way along with the
+// head riding its nib, the way the straight one draws. Solid only.
+fun bowed_arrow(w :: Real, h :: Real, sx :: Real, sy :: Real, ex :: Real, ey :: Real,
+                bend :: Real, ~color: color :: draw.Color, ~line_width: lw :: Real,
+                ~head: head :: Real, ~drawn: drawn :: Real) :: Pict:
+  def cdx = ex - sx
+  def cdy = ey - sy
+  def chord = math.max(1.0e-9, math.sqrt(cdx * cdx + cdy * cdy))
+  def theta = math.atan(cdy, cdx)
+  def pull = 0.36 * chord
+  def p0 = [sx, sy]
+  def p1 = [sx + pull * math.cos(theta + bend), sy + pull * math.sin(theta + bend)]
+  def p2 = [ex - pull * math.cos(theta - bend), ey - pull * math.sin(theta - bend)]
+  def p3 = [ex, ey]
+  fun mix(a :~ List, b :~ List, t :: Real) :: List:
+    [lerp(a[0], b[0], t), lerp(a[1], b[1], t)]
+  // the curve up to `u`, by de Casteljau: its own four control points
+  def u = clamp01(drawn)
+  def q01 = mix(p0, p1, u)
+  def q12 = mix(p1, p2, u)
+  def q23 = mix(p2, p3, u)
+  def q012 = mix(q01, q12, u)
+  def q123 = mix(q12, q23, u)
+  def tip = mix(q012, q123, u)
+  // the tangent at the nib, for the head
+  def tan_x = (tip[0] :~ Real) - (q012[0] :~ Real)
+  def tan_y = (tip[1] :~ Real) - (q012[1] :~ Real)
+  def tlen = math.max(1.0e-9, math.sqrt(tan_x * tan_x + tan_y * tan_y))
+  def hx = tan_x / tlen
+  def hy = tan_y / tlen
+  def hl = math.min(head, 0.45 * chord * u)
+  dc(fun (target :: draw.DC, ddx, ddy):
+       when u > 0.0
+       | target.save()
+         // the line stops where the head begins, so the head's point is the nib
+         def line = draw.Path()
+         line.move_to([ddx + sx, ddy + sy])
+         line.curve_to([ddx + (q01[0] :~ Real), ddy + (q01[1] :~ Real)],
+                       [ddx + (q012[0] :~ Real), ddy + (q012[1] :~ Real)],
+                       [ddx + (tip[0] :~ Real) - hx * hl * 0.6, ddy + (tip[1] :~ Real) - hy * hl * 0.6])
+         target.pen := draw.Pen(~color: color, ~width: lw, ~cap: #'butt, ~join: #'round)
+         target.brush := draw.Brush.none
+         target.path(line)
+         def head_path = draw.Path()
+         def bx = (tip[0] :~ Real) - hx * hl
+         def by = (tip[1] :~ Real) - hy * hl
+         def hw = 0.42 * hl
+         head_path.move_to([ddx + (tip[0] :~ Real), ddy + (tip[1] :~ Real)])
+         head_path.line_to([ddx + bx - hy * hw, ddy + by + hx * hw])
+         head_path.line_to([ddx + bx + hy * hw, ddy + by - hx * hw])
+         head_path.close()
+         target.pen := draw.Pen.none
+         target.brush := draw.Brush(~color: color)
+         target.path(head_path)
+         target.restore(),
+     ~width: w, ~height: h)
+
+// Several arrows in one style: `edges` is a list of `[from, to]` pairs.
+fun arrows(~on: on :: Pict, edges :: List.of(List), ~& kws) :: Pict:
+  for values(p = on) ([from, to] in edges):
+    arrow(~on: p, from, to, ~& kws)
+
+// An arrow that draws itself when a press brings it on: from its tail, the head
+// riding the nib, the way the edges of a graph do. `magic_between` binds
+// `current_draw` for an edge spec; this binds it for an arrow that is a pict of its
+// own -- an annotation beside a picture rather than a part of it -- so `write`
+// finds it and plays it like any other written thing. Keep `~on` no bigger than
+// the two picts it joins want: `write` looks for ink by drawing each part small, and
+// a four-pixel line on a layer the size of the slide is a thin thing to find.
+// A `~label` would only show once the line is whole; put the words beside it as a
+// pict of their own, and `write` will bring them on after the line.
+fun drawn_arrow(~on: on :: Pict, from, to, ~weight: weight :: Real = 0.6,
+                ~& kws) :: Pict:
+  fun upto(n :: Real) :: Pict:
+    parameterize { current_draw: n }:
+      arrow(~on: on, from, to, ~& kws)
+  def whole = upto(1.0)
+  arriving(whole, Arrival(fun (n):
+                            cond
+                            | n >= 1.0: whole
+                            | n <= 0.0: whole.ghost()
+                            | ~else: upto(n),
+                          weight, ~kind: #'stroke))
+
+// One arrow becoming another, `t` of the way: the line `a` would draw between its
+// two picts turns into the line `b` would draw between its two, end for end, in
+// colour and weight, dashed for the first half and solid for the rest. For a
+// rule's pointer at the node it matched becoming the edge of the node the rule
+// added -- the same fact, said first as a match and then as structure.
+fun arrow_morph(~on: on :: Pict, ~t: t :: Real,
+                ~from_a: fa_in, ~to_a: ta_in,
+                ~from_b: fb_in, ~to_b: tb_in,
+                ~color_a: color_a :: draw.Color || String,
+                ~color_b: color_b :: draw.Color || String,
+                ~line_width_a: lwa :: Real, ~line_width_b: lwb :: Real,
+                ~gap_a: gap_a :: Real = 0, ~gap_b: gap_b :: Real = 0,
+                ~from_at_a: from_at_a :: maybe(Find) = #false,
+                ~from_at_b: from_at_b :: maybe(Find) = #false,
+                ~to_at_b: to_at_b :: maybe(Find) = #false,
+                ~dashed_a: dashed_a :: Boolean = #true) :: Pict:
+  def [asx, asy, aex, aey] = arrow_ends(on, as_pict(fa_in), as_pict(ta_in), ~gap: gap_a,
+                                        ~from_at: from_at_a)
+  def [bsx, bsy, bex, bey] = arrow_ends(on, as_pict(fb_in), as_pict(tb_in), ~gap: gap_b,
+                                        ~from_at: from_at_b, ~to_at: to_at_b)
+  def s = smooth(t)
+  def sx = lerp(asx, bsx, s)
+  def sy = lerp(asy, bsy, s)
+  def ex = lerp(aex, bex, s)
+  def ey = lerp(aey, bey, s)
+  def lw = lerp(lwa, lwb, s)
+  def length = math.sqrt((ex - sx) * (ex - sx) + (ey - sy) * (ey - sy))
+  connect(~on: on, Find.abs(sx, sy), Find.abs(ex, ey),
+          ~style: #'arrow,
+          ~line: lerp_color(as_color(color_a), as_color(color_b), s),
+          ~line_width: lw,
+          ~arrow_size: head_for(lw, #false, length),
+          ~line_style: (if dashed_a && t < 0.5 | #'short_dash | #'solid))

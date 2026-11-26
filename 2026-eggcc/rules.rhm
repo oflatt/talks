@@ -6,11 +6,11 @@
 // is what `apply.rhm` does with them.
 
 import:
-  "glide/runtime.rhm" open
-  "slidehelpers.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
   "theme.rhm" open
   "egraph.rhm" open
-  "write.rhm".written_shape
+  "slidehelpers/write.rhm".written_shape
   pict as pc
   draw
 

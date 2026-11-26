@@ -1,0 +1,407 @@
+#lang rhombus
+// A section list that moves into the header, retaining pict identity.
+import:
+  slideshow open
+  draw
+  "write.rhm" open
+  "style.rhm" open
+
+export:
+  outline_to_header
+  section_header
+
+// ---------------------------------------------------------------------------
+// Where we are in the talk. This is the ICFP talk's outline: a numbered disc per
+// section down a spine, each disc its own hue, the one we are on lit and haloed
+// and the others dimmed back, with the spine filled in as far as we have got.
+//
+// What is new here are the two ends: the previous slide's header magic-moves down
+// into the list as a divider arrives, and the list then magic-moves back into the
+// top margin, the discs flying between a column and a row and the other sections'
+// labels fading on the way. That only works because the settled discs and labels are built
+// once and handed to both layouts -- `magic_move` matches picts by identity, so a
+// disc rebuilt per frame would match nothing and the move would be a dissolve.
+
+def outline_r = 54.0             // disc radius
+// The lit disc carries a halo wider than the disc, and `place_center` at x = r
+// would put its left edge past zero -- which grows the row's bounding box to the
+// left and shifts every row placed after it, so the discs stop lining up. The
+// column sits far enough in for the widest halo to fit.
+def outline_left = 44.0
+def outline_glow = 50.0          // halo, added to the disc's diameter
+def outline_row = 172.0          // one row of the list
+def outline_gap = 56.0           // disc to label
+def outline_text = 52.0          // label font size
+
+// The default section colours are Eggcc's blue, wine, teal and purple.
+// Supply `~palette` to either entry point to use a different sequence.
+def outline_palette:
+  [talk_blue, draw.Color(158, 42, 84), draw.Color(23, 120, 110), draw.Color(75, 46, 131)]
+
+fun check_sections(items :: List, at :: Int, palette :: List, shots):
+  unless items.length() > 0 && at >= 0 && at < items.length()
+  | error(~who: #'section_header, "expected a nonempty outline and an in-range section index", error.val(at))
+  unless palette.length() > 0
+  | error(~who: #'section_header, "expected a nonempty palette")
+  when shots && (shots :~ List).length() != items.length()
+  | error(~who: #'outline_to_header, "expected one shot (or #false) per section")
+
+// `hl` is how lit this one is, 0 to 1. `~font` is the face the numeral is set in,
+// handed in rather than read here: a disc is rebuilt on every frame of a press, from
+// inside the press's own callback, and `current_font()` read there is whatever the
+// show has at that moment and not the face the outline was built under -- which is
+// how the numerals came to change font mid-press.
+fun outline_disc(i :: Int, n :: Int, hl :: Real, ~font: face :: draw.Font,
+                 ~palette: palette :: List) :: Pict:
+  def hue = as_color(palette[i mod palette.length()])
+  def rr = outline_r * (1.0 + 0.18 * hl)
+  def num:
+    def b = text("" +& (i + 1), ~font: face with (weight = #'bold))
+    b.scale(outline_r * 0.86 / b.height * (1.0 + 0.12 * hl))
+  def core = overlay(circle(~size: rr * 2, ~fill: hue, ~line: #false),
+                     num.colorize(draw.Color(255, 255, 255)))
+  def glow = circle(~size: rr * 2 + outline_glow, ~fill: hue, ~line: #false).alpha(0.34 * hl)
+  overlay(glow, core.alpha(lerp(0.55, 1.0, hl)))
+
+// A label, in the outline's size, in one colour: written text, so that the first
+// divider can write the list out.
+fun outline_plain(str :: String, ~color: color, ~font: face :: draw.Font) :: Pict:
+  written_text(str, ~font: face with (size = outline_text), ~color: color)
+
+// A label at highlight `hl`: the accent when we are on it, ordinary text dimmed
+// back when we are not, and a touch larger when lit.
+fun outline_label(dim :: Pict, lit :: Pict, hl :: Real) :: Pict:
+  overlay(dim.alpha(lerp(0.62, 0.0, hl)), lit.alpha(hl)).scale(lerp(1.0, 1.08, hl))
+
+fun place_center(base :: Pict, p :: Pict, cx :: Real, cy :: Real) :: Pict:
+  overlay(~horiz: #'left, ~vert: #'top,
+          ~dx: cx - p.width / 2, ~dy: cy - p.height / 2, base, p)
+fun place_left(base :: Pict, p :: Pict, x :: Real, cy :: Real) :: Pict:
+  overlay(~horiz: #'left, ~vert: #'top, ~dx: x, ~dy: cy - p.height / 2, base, p)
+
+// `~label_width` is the room the labels get. The list is centred on the canvas,
+// so its width decides where it sits -- and a lit label is 8% wider than a dim
+// one, so measuring the labels handed in would move the whole list sideways as
+// the lit one changes. The discs hide a 20pt drift; the thin, faint spine does
+// not, and drifting across pixel boundaries made it flicker. Callers that
+// animate pass the width of the widest label at its lit size, once.
+// `shots` is one keepsake per row, or `#false` for a row that has none yet: a
+// picture of what that section was, for the sections the talk has been through. The
+// column they sit in is part of the layout's width, and the layout is centred on the
+// slide -- so the list slides left to make room the first time one turns up, and
+// stays where it is after that.
+// The line the discs are threaded on, as shared picts for both layouts. Both layouts
+// draw *this*, at their own two scales: `magic_move` matches picts by identity and
+// interpolates the horizontal and vertical scales separately, so the upright spine of
+// the list lies down into the header's track and stands back up again. Two bars built
+// to size would be two picts, and one would fade out while the other faded in
+// somewhere else, which is not the line going anywhere.
+//
+// A bar is a square that is scaled to the length it needs, upright in the list and
+// flat in the header, and a rounded square stretched a hundred times one way is an
+// ellipse. So the square draws itself with an eye on the scale it is being drawn
+// at: it reads the surface's transformation, works out how big it will land, and
+// rounds its corners by half the *shorter* side as landed -- so the ends are round
+// on the screen whichever way it has been stretched, and stay round as the move
+// between the two layouts stretches it the other way.
+def outline_bar = 9.0
+fun stadium(color :: draw.Color) :: Pict:
+  def s = outline_bar
+  dc(fun (target :: draw.DC, dx, dy):
+       def tr = target.transformation
+       def sx = math.max(1.0e-6, math.abs(tr.xx))
+       def sy = math.max(1.0e-6, math.abs(tr.yy))
+       def rd = math.min(s * sx, s * sy) / 2.0
+       def rx = rd / sx
+       def ry = rd / sy
+       def k = 0.5523
+       def p = draw.Path()
+       p.move_to([dx + rx, dy])
+       p.line_to([dx + s - rx, dy])
+       p.curve_to([dx + s - rx + k * rx, dy], [dx + s, dy + ry - k * ry], [dx + s, dy + ry])
+       p.line_to([dx + s, dy + s - ry])
+       p.curve_to([dx + s, dy + s - ry + k * ry], [dx + s - rx + k * rx, dy + s],
+                  [dx + s - rx, dy + s])
+       p.line_to([dx + rx, dy + s])
+       p.curve_to([dx + rx - k * rx, dy + s], [dx, dy + s - ry + k * ry], [dx, dy + s - ry])
+       p.line_to([dx, dy + ry])
+       p.curve_to([dx, dy + ry - k * ry], [dx + rx - k * rx, dy], [dx + rx, dy])
+       p.close()
+       target.save()
+       target.pen := draw.Pen.none
+       target.brush := draw.Brush(~color: color)
+       target.path(p)
+       target.restore(),
+     ~width: s, ~height: s)
+// The line the discs are threaded on is a bar per gap, from the edge of one disc to
+// the edge of the next, grey all the way: one line under the discs showed through
+// the dimmed ones, and the part of it already walked, in blue, sat under the first
+// disc as a stub. The bars are built once per outline animation, so that both layouts
+// draw the same ones and the move between them lays each one down.
+fun section_links(n :: Int) :: List:
+  for List (i in 0..n - 1): stadium(draw.Color(120, 120, 120)).alpha(0.3)
+// how far a bar stops short of the disc it meets
+def outline_link_gap = 3.0
+// a disc's radius at highlight `hl`: the disc itself, not its halo
+fun disc_radius(hl :: Real) :: Real: outline_r * (1.0 + 0.18 * hl)
+// how lit each disc is when the marker is at `current`
+fun lit_of(n :: Int, current :: Real) :: List:
+  for List (i in 0..n): clamp01(1.0 - math.abs(current - i))
+
+fun outline_layout(discs :: List.of(Pict), labels :: List.of(Pict),
+                   ~current: current :: Real, ~canvas: canvas :: Pict,
+                   ~links: outline_links :: List,
+                   ~label_width: label_width :: maybe(Real) = #false,
+                   ~shots: shots :: maybe(List) = #false,
+                   ~disc_prog: disc_prog :: maybe(List) = #false,
+                   ~lit: lit :: maybe(List) = #false) :: Pict:
+  def n = discs.length()
+  def lab_w = label_width
+                || (for values(m :~ Real = 0.0) (p :~ Pict in labels): math.max(m, p.width))
+  def disc_cx = outline_left + outline_r
+  def shot_x = disc_cx + outline_r + outline_gap + lab_w + outline_gap
+  def shot_w:
+    if !shots
+    | 0.0
+    | for values(m :~ Real = 0.0) (q in shots :~ List):
+        if q | math.max(m, (q :~ Pict).width) | m
+  def w = shot_x + shot_w
+  def h = n * outline_row
+  def base = blank(~width: w, ~height: h)
+  fun row_cy(i :: Real) :: Real: i * outline_row + outline_row / 2
+  def lits :~ List = lit || lit_of(n, current)
+  // a bar per gap, edge to edge; while the list is being written out the bar comes
+  // with the second of the two discs it joins
+  def walked:
+    for values(q :~ Pict = base) (i in 0..n - 1):
+      def top = row_cy(1.0 * i) + disc_radius(lits[i]) + outline_link_gap
+      def bot = row_cy(1.0 * (i + 1)) - disc_radius(lits[i + 1]) - outline_link_gap
+      def a :: Real = if disc_prog | smooth((disc_prog :~ List)[i + 1]) | 1.0
+      cond
+      | bot - top <= 0.5 || a <= 0.0: q
+      | ~else:
+          def bar = (outline_links[i] :~ Pict).scale(1.0, (bot - top) / outline_bar)
+          place_center(q, (if a >= 1.0 | bar | bar.alpha(a)), disc_cx, (top + bot) / 2)
+  recur go(i = 0, acc :~ Pict = walked):
+    if i >= n
+    | overlay(canvas, acc).refocus(canvas)
+    | def dp :~ Real = (if disc_prog | (disc_prog[i] :~ Real) | 1.0)
+      def acc1 = place_center(acc, discs[i].scale(smooth(dp)), disc_cx, row_cy(1.0 * i))
+      def acc2 = place_left(acc1, labels[i], disc_cx + outline_r + outline_gap,
+                            row_cy(1.0 * i))
+      def acc3:
+        def q = if shots | (shots :~ List)[i] | #false
+        // centred in the column rather than flush with its left edge: they are cut
+        // to different shapes and a ragged left edge reads as a mistake
+        if q
+        | place_left(acc2, q, shot_x + (shot_w - (q :~ Pict).width) / 2,
+                     row_cy(1.0 * i))
+        | acc2
+      go(i + 1, acc3)
+
+// The same discs and labels shrunk into the top margin. Only the section we are
+// on keeps its label; the rest are simply absent, so `magic_move` fades them.
+//
+// The discs keep the spine they were threaded on, laid down flat. Without it the
+// outline's grey line has nothing to become and `magic_move` simply fades it, which
+// reads as the talk losing a piece of furniture on the way up rather than putting
+// it away. The walked part of it is here too, so the header says how far along the
+// talk is in the same way the list did.
+fun header_layout(discs :: List.of(Pict), labels :: List.of(Pict),
+                  ~at: at :: Int, ~canvas: canvas :: Pict,
+                  ~links: outline_links :: List,
+                  ~disc_scale: ds :: Real = 0.30,
+                  ~text_scale: ts :: Real = 0.44,
+                  ~dx: dx :: Real = 64.0, ~cy: cy :: Real = 36.0) :: Pict:
+  def n = discs.length()
+  def step = outline_r * 2 * ds + 20.0
+  def x0 = dx + outline_r * ds
+  def track_h = 7.0
+  def lits = lit_of(n, 1.0 * at)
+  def walked:
+    for values(q :~ Pict = canvas) (i in 0..n - 1):
+      def left = x0 + i * step + disc_radius(lits[i]) * ds + outline_link_gap * ds
+      def right = x0 + (i + 1) * step - disc_radius(lits[i + 1]) * ds - outline_link_gap * ds
+      if right - left <= 0.5
+      | q
+      | place_center(q, (outline_links[i] :~ Pict).scale((right - left) / outline_bar,
+                                                         track_h / outline_bar),
+                     (left + right) / 2, cy)
+  recur go(i = 0, acc :~ Pict = walked):
+    if i >= n
+    | place_left(acc, labels[at].scale(ts), dx + n * step + 14.0, cy).refocus(canvas)
+    | go(i + 1, place_center(acc, discs[i].scale(ds),
+                             dx + outline_r * ds + i * step, cy))
+
+fun outline_to_header(items :: List.of(String),
+                      ~at: at :: Int,
+                      ~canvas: canvas :: Pict,
+                      ~color: color = talk_blue,
+                      ~intro: intro :: Boolean = (at == 0),
+                      ~font: face :: draw.Font = current_font(),
+                      ~palette: palette :: List = outline_palette,
+                      ~shots: all_shots :: maybe(List) = #false,
+                      // What the next slide opens with -- its title, on a transparent
+                      // layer the size of the canvas -- to be written while the list
+                      // goes up into the header, so that the press that puts the
+                      // outline away is the press that brings the next slide's title
+                      // on, and the cut to that slide then changes nothing.
+                      ~next: next :: maybe(Pict) = #false,
+                      ~extent: extent :: Real = 1.0) :: Pict:
+  def n = items.length()
+  check_sections(items, at, palette, all_shots)
+  def links = section_links(n)
+  // only the sections already behind us have one to show
+  def shots:
+    cond
+    | !all_shots: #false
+    | ~else:
+        for List (i in 0..n):
+          if i < at | (all_shots :~ List)[i] | #false
+  def line_color = as_color(color)
+  def written = for List (s in items): outline_plain(s, ~color: draw.Color(0, 0, 0), ~font: face)
+  def written_lit = for List (s in items): outline_plain(s, ~color: line_color, ~font: face)
+  // each label's own writer, for the first divider to write the list out with
+  def writers = for List (q :~ Pict in written): writer(q)
+  // the settled pieces, built once: these are what the header shows and what the
+  // move matches on
+  // the widest label at its lit size, so every layout below is the same width
+  def lab_w = 1.08 * (for values(m :~ Real = 0.0) (q :~ Pict in written): math.max(m, q.width))
+  def discs = for List (i in 0..n): outline_disc(i, n, (if i == at | 1.0 | 0.0), ~font: face, ~palette: palette)
+  def labels = for List (i in 0..n):
+                 outline_label(written[i], written_lit[i], (if i == at | 1.0 | 0.0))
+  def full = outline_layout(discs, labels, ~current: 1.0 * at, ~canvas: canvas, ~links: links,
+                            ~label_width: lab_w, ~shots: shots)
+  def head = header_layout(discs, labels, ~at: at, ~canvas: canvas, ~links: links)
+  def opening:
+    if intro
+    | block:
+        // each row writes itself out, its disc popping in just ahead of the text
+        def step = 0.62 / math.max(1.0, 1.0 * n)
+        animate(~extent: 2.0, ~bend: fun (x): x,
+                fun (p):
+                  if p >= 1.0
+                  | full
+                  | block:
+                      def prog = for List (i in 0..n): clamp01((p - i * step) / 0.36)
+                      def ls = for List (i in 0..n):
+                                 def rv = prog[i]
+                                 def lab = outline_label(written[i], written_lit[i],
+                                                         (if i == at | clamp01((p - 0.84) / 0.16) | 0.0))
+                                 if rv >= 1.0
+                                 | lab
+                                 | overlay(~horiz: #'left, ~vert: #'top,
+                                           lab.ghost(),
+                                           (writers[i] :~ Writer).frame(clamp01(rv)))
+                      def ds = for List (i in 0..n):
+                                 outline_disc(i, n, (if i == at | clamp01((p - 0.84) / 0.16) | 0.0),
+                                              ~font: face, ~palette: palette)
+                      outline_layout(ds, ls, ~current: lerp(-1.0, 1.0 * at, clamp01((p - 0.84) / 0.16)),
+                                     ~canvas: canvas, ~links: links, ~label_width: lab_w,
+                                     ~shots: shots, ~disc_prog: prog,
+                                     ~lit: (for List (i in 0..n):
+                                              if i == at | clamp01((p - 0.84) / 0.16) | 0.0)))
+    | block:
+        // The header of the slide just left, exactly as `section_header` drew it,
+        // magic-moving back down into the list: the discs fly from their row into
+        // the column, the label of the section just finished grows back to its
+        // place, and the other labels and the spine fade in around them. It is
+        // built from its own settled discs and labels, so that the two layouts
+        // share the picts the move matches on.
+        def prev = math.max(0, at - 1)
+        def discs0 = for List (i in 0..n): outline_disc(i, n, (if i == prev | 1.0 | 0.0), ~font: face, ~palette: palette)
+        def labels0 = for List (i in 0..n):
+                        outline_label(written[i], written_lit[i], (if i == prev | 1.0 | 0.0))
+        def head0 = header_layout(discs0, labels0, ~at: prev, ~canvas: canvas,
+                                  ~links: links)
+        // The discs come down with only the label that travels with them -- the one
+        // the header showed -- and the other labels and the keepsakes fade in the
+        // moment they land: words arriving while the discs are still on their way are
+        // two things at once, and an outline the marker walks down with no words
+        // beside it is an empty one. Then the marker walks on.
+        def unseen_shots:
+          if shots | (for List (q in shots :~ List): if q | (q :~ Pict).ghost() | q) | shots
+        fun only_prev(ls :~ List) :: List:
+          for List (q :~ Pict in ls, i in 0..): if i == prev | q | q.ghost()
+        def bare0 = outline_layout(discs0, only_prev(labels0), ~current: 1.0 * prev,
+                                   ~canvas: canvas, ~links: links, ~label_width: lab_w,
+                                   ~shots: unseen_shots)
+        def descent = magic_move(head0, bare0, ~extent: extent, ~other: #'fade).time_pad(~after: -1)
+        // the list with the marker `p` of the way from the section just finished to
+        // this one, and the words other than the travelling label `shown` of the way in
+        fun walked_to(p :: Real, ~shown: shown :: Real) :: Pict:
+          def cur = lerp(1.0 * (at - 1), 1.0 * at, smooth(p))
+          fun seen(q :: Pict) :: Pict:
+            cond
+            | shown >= 1.0: q
+            | shown <= 0.0: q.ghost()
+            | ~else: q.alpha(shown)
+          def ds = for List (i in 0..n):
+                     outline_disc(i, n, clamp01(1.0 - math.abs(cur - i)), ~font: face, ~palette: palette)
+          def ls = for List (i in 0..n):
+                     def q = outline_label(written[i], written_lit[i], clamp01(1.0 - math.abs(cur - i)))
+                     if i == prev | q | seen(q)
+          fun seen_shot(q): if q | seen(q :~ Pict) | q
+          def ss = if shots | (for List (q in shots :~ List): seen_shot(q)) | shots
+          outline_layout(ds, ls, ~current: cur, ~canvas: canvas, ~links: links,
+                         ~label_width: lab_w, ~shots: ss)
+        def reveal:
+          animate(~extent: 0.45, ~bend: fun (x): x,
+                  fun (p): walked_to(0.0, ~shown: smooth(p)))
+        def walk:
+          animate(~extent: 0.9, fun (p): if p >= 1.0 | full | walked_to(p, ~shown: 1.0))
+        // `~join: #'splice` merges the three into one epoch, so the words come up the
+        // moment the list lands and the marker sets off after them: one beat, not three.
+        switch(switch(descent, reveal, ~join: #'splice), walk, ~join: #'splice)
+  // `magic_move`'s epoch 0 *is* the move and its epoch 1 is the settled result --
+  // measured, not assumed -- so it is the tail that has to go, not the head.
+  // `~other: #'fade` -- the picts the two layouts do *not* have in common are the
+  // three labels the header drops, and `magic_move`'s default `#'switch` cuts them
+  // out abruptly. Fading them lets them go with the discs they belong to.
+  def up:
+    cond
+    | !next: magic_move(full, head, ~extent: extent, ~other: #'fade).time_pad(~after: -1)
+    | ~else:
+        // The same move, drawn over the next slide's title as it is written: the
+        // two layouts are built again over a clear canvas so the move can go on top
+        // of the title, and the page itself goes underneath. The list is up in
+        // `extent` as before and the press runs on while the title finishes.
+        def clear = blank(~width: canvas.width, ~height: canvas.height)
+        def full_t = outline_layout(discs, labels, ~current: 1.0 * at, ~canvas: clear,
+                                    ~links: links, ~label_width: lab_w, ~shots: shots)
+        def head_t = header_layout(discs, labels, ~at: at, ~canvas: clear, ~links: links)
+        def move = magic_move(full_t, head_t, ~extent: extent, ~other: #'fade)
+                     .time_pad(~after: -1)
+        // The title waits for the discs to have reached the header: written while
+        // they were still on their way, it was there before the move was over.
+        def title_w = writer(next :~ Pict)
+        def whole = extent + 0.7
+        def rise = extent / whole
+        animate(~extent: whole, ~bend: fun (x): x,
+                fun (t):
+                  overlay(~horiz: #'left, ~vert: #'top,
+                          canvas,
+                          title_w.frame(clamp01((t - rise) / (1.0 - rise))),
+                          move.snapshot(0, clamp01(t / rise))))
+  // Two presses: the list arrives -- written out the first time, flown down out of
+  // the header after that, with the marker walking on -- and rests, which is the
+  // moment to say where the talk has got to; then the next press puts it away in
+  // the top margin, writing the next slide's title under it if it was given one.
+  switch(opening, up)
+
+fun section_header(items :: List.of(String),
+                   ~at: at :: Int,
+                   ~canvas: canvas :: Pict,
+                   ~color: color = talk_blue,
+                   ~font: face :: draw.Font = current_font(),
+                   ~palette: palette :: List = outline_palette) :: Pict:
+  def n = items.length()
+  check_sections(items, at, palette, #false)
+  def links = section_links(n)
+  def line_color = as_color(color)
+  def written = for List (s in items): outline_plain(s, ~color: draw.Color(0, 0, 0), ~font: face)
+  def written_lit = for List (s in items): outline_plain(s, ~color: line_color, ~font: face)
+  def discs = for List (i in 0..n): outline_disc(i, n, (if i == at | 1.0 | 0.0), ~font: face, ~palette: palette)
+  def labels = for List (i in 0..n):
+                 outline_label(written[i], written_lit[i], (if i == at | 1.0 | 0.0))
+  header_layout(discs, labels, ~at: at, ~canvas: canvas, ~links: links)

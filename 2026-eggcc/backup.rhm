@@ -3,12 +3,12 @@
 // to draw, what it costs in compile time, and how this deck was made.
 
 import:
-  "glide/runtime.rhm" open
-  "slidehelpers.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
   "theme.rhm" open
   "plots.rhm" open
   "plotdata.rhm" open
-  "write.rhm" open
+  "slidehelpers/write.rhm" open
   rhombus/logo as rhombus_logo
   pict as pc
   draw
@@ -29,7 +29,7 @@ export:
 // faster: memory that stays in memory, unrolling only where the count is known,
 // allocations that are never reused, inlining to a fixed depth, and peepholes.
 fun slide_opts():
-  def page = titled("eggcc vs LLVM Optimizations", ~tag: "Optimizations title")
+  def page = titled("eggcc vs LLVM Optimizations")
   def line_size = 32.0
   def rule_line = draw.Color(170, 170, 170)
   fun heading(s :: String, color) :: pc.Pict:
@@ -85,7 +85,7 @@ fun slide_opts():
 // region count, the largest region and the solver's timeouts are the paper's
 // (Section 8, "Case study on a large program").
 fun slide_raytracer():
-  def page = titled("eggcc Scales to Big-ish Programs", ~tag: "Raytracer title")
+  def page = titled("eggcc Scales to Big-ish Programs")
   def shot = as_pict(image_pict(media("raytrace.png"), 560.0, 560.0))
   def framed:
     pc.overlay(pc.rectangle(~width: 560.0, ~height: 560.0, ~fill: #false,
@@ -120,7 +120,7 @@ fun slide_raytracer():
 // slide_compile_times: eggcc is slow to compile, and by how much. One series a press,
 // then the numbers said in words.
 fun slide_compile_times():
-  def page = titled("eggcc is Slow to Compile", ~tag: "Compile times title")
+  def page = titled("eggcc is Slow to Compile")
   fun scene(ours :: Real, llvm :: Real) :: pc.Pict:
     pc.overlay(~horiz: #'left, ~vert: #'top, page, compile_chart(~ours: ours, ~llvm: llvm))
   def full = scene(1.0, 1.0)
@@ -137,7 +137,7 @@ fun slide_compile_times():
   def last :~ List = rows[n - 1]
   def verdict:
     def bubble :~ pc.Pict:
-      make_bubble(~color: talk_red,
+      make_bubble(~padding: 30, ~color: talk_red,
                   prose_stack([[["median ", #'plain], [secs(median(1)) +& " s", #'bold],
                                 [" against LLVM's ", #'plain], [secs(median(2)) +& " s", #'bold]],
                                [["the raytracer: ", #'plain], [minutes(last[1]), #'bold],
@@ -183,7 +183,7 @@ fun pict_fish(~scale: k :: Real = 1.0) :: pc.Pict:
   put(eyed, name, tail * 0.45 + bw * 0.28 - name.width / 2 + 10.0 * k, (bh - name.height) / 2)
 
 fun slide_made():
-  def page = titled("How was this slideshow made?", ~tag: "Made with title")
+  def page = titled("How was this slideshow made?")
   def fish = pict_fish(~scale: 2.6)
   def logo :~ pc.Pict = as_pict(rhombus_logo.to_pict(pc.dc))
   def mark = logo.scale(fish.height / logo.height)

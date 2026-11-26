@@ -3,11 +3,11 @@
 // and that same grid again with the ones that need effects marked.
 
 import:
-  "glide/runtime.rhm" open
-  "slidehelpers.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
   "theme.rhm" open
   "backdrop.rhm" open
-  "write.rhm".ink_bounds
+  "slidehelpers/write.rhm".ink_bounds
   pict as pc
   draw
 
@@ -33,10 +33,9 @@ fun slide_1():
   // under the title's left half, above the row of logos
   def note:
     bubble_at(pc.blank(~width: w, ~height: h), ~spot: [x, y], ~body: [180.0, 610.0],
-              ~color: talk_blue,
               ~content: prose([["side-effects", #'bold],
                                [" (e.g. mutating memory, I/O, etc.)", #'plain]]))
-  fade_in(as_pict(title_canvas()), note, ~horiz: #'left, ~vert: #'top)
+  reveal(as_pict(title_canvas()), note)
 
 // The title slide as Keynote had it, which is also how the talk ends.
 fun title_canvas(): slide_canvas(
@@ -236,7 +235,7 @@ fun layer(pieces :: List) :: pc.Pict:
 fun slide_2():
   // the picture before the first reveal
   def base_canvas:
-    titled(useful_title, ~tag: "E-Graphs are Super Useful!")
+    titled(useful_title)
   // One layer for the whole grid, in reading order: `write` plays a layer's parts
   // in the order they were put down, each starting part way through the one before
   // it, so the logos come up one after another with their labels popping in behind

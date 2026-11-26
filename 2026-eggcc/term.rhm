@@ -2,7 +2,7 @@
 // The term the talk keeps coming back to, `(a + 1) - 1`, and where it sits.
 
 import:
-  "glide/runtime.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
   "theme.rhm" open
   pict as pc
   draw

@@ -9,9 +9,9 @@
 // rather than nudged into place.
 
 import:
-  "glide/runtime.rhm" open
-  "slidehelpers.rhm" open
-  "magicmove.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
   "theme.rhm" open
   "egraph.rhm" open
   "statewalk.rhm" as sw
@@ -512,7 +512,7 @@ fun chain_wire_specs(layer :: pc.Pict, es :~ List, at :~ Map) :: pc.Pict:
     // a value edge bowed `e[3]` radians off the straight, round a node that lies on
     // the straight line between its ends
     | e[0] == #'vbend:
-        arrow(~on: q, at[e[1]], at[e[2]], ~color: "black", ~line_width: 4, ~gap: 4,
+        arrow(~on: q, at[e[1]], at[e[2]],
               ~bend: e[3])
     // `#'f` is a state edge that should not be there: two of them arriving at one
     // node is memory read twice
@@ -538,7 +538,7 @@ fun chain_wire_specs(layer :: pc.Pict, es :~ List, at :~ Map) :: pc.Pict:
     | e[0] == #'morph && (e[1] :~ List)[0] == #'vbend:
         def gone :~ List = e[1]
         def new :~ List = e[2]
-        arrow(~on: q, at[new[1]], at[new[2]], ~color: "black", ~line_width: 4, ~gap: 4,
+        arrow(~on: q, at[new[1]], at[new[2]],
               ~bend: (gone[3] :~ Real) + ((new[3] :~ Real) - gone[3]) * (e[3] :~ Real))
     | e[0] == #'morph:
         def [_, chip, node] = e[1] :~ List
@@ -587,6 +587,6 @@ def rule_classes_under:
 // `return`, which is the class the walk starts from.
 def chain_ask_over:
   { #'ask: [bubble_at(chain_plain[#'ret], ~spot: chain_spots[#'ret],
-                      ~body: (chain_bubbles :~ Map)[#'ask], ~color: talk_blue,
+                      ~body: (chain_bubbles :~ Map)[#'ask],
                       ~content: prose([["extract", #'bold]])),
             0.0, 0.0, band_callout] }

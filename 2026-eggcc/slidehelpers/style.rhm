@@ -1,0 +1,25 @@
+#lang rhombus
+// Shared bubble and connector style.
+import:
+  draw
+
+export:
+  border_width
+  corner_radius
+  talk_blue
+  talk_light_blue
+  talk_green
+  talk_red
+  pale
+
+def border_width = 3
+def corner_radius = -0.15            // negative = fraction of the smaller side
+
+// the bubbles: blue for saying, green for good news, red for bad
+def talk_blue = draw.Color(38, 132, 235)
+def talk_light_blue = talk_blue.scale(2)
+def talk_green = draw.Color("green").scale(0.5)
+def talk_red = draw.Color("red")
+
+fun pale(c :: draw.Color) :: draw.Color:
+  c.scale(4)

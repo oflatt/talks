@@ -5,6 +5,7 @@ import:
   draw
   lib("racket/base.rkt") as rkt
   lib("racket/file.rkt") as rkt_file
+  lib("openssl/sha1.rkt") as digest
 
 // -------------------------------------------------------------------------------------
 // Every frame of the deck as a PNG, for checking that a change changed what it meant
@@ -20,9 +21,12 @@ import:
 // slides were checked, and how a stale edge spec that had quietly stopped matching
 // the graph was found.
 //
-// It writes each slide's epochs at rest and the midpoint of each press, since the
-// midpoints are where an animation goes wrong: that is where a pict that should have
-// travelled turns out to have faded instead.
+// By default sample each epoch at 0, 1/4, 1/2, 3/4 and 1, including epoch 0.
+// For a refactor, use SNAPSHOT_SCALE=1 SNAPSHOT_FPS=60 SNAPSHOT_HASH_ONLY=1:
+// sample every 1/60 second and both endpoints, plus the exact playback samples
+// of the pinned Rhombus slideshow (round(20 * extent) steps). Hash full-resolution
+// ARGB pixels without keeping thousands of PNGs. manifest.tsv also records exact
+// epoch extents and frame bounds. Compare manifests with `diff -u`.
 
 def dir:
   def args = rkt.#{current-command-line-arguments}()
@@ -33,9 +37,30 @@ def dir:
 fun as_pict_of(v) :: pc.Pict:
   if v is_a pc.Pict | v | pc.Pict.from_handle(v)
 
-// 0.4 of full size: small enough to write 200 of them quickly, big enough that a
-// changed line or a shifted node shows up as a differing file.
-def scale = 0.4
+fun positive_setting(name :: String, fallback):
+  def s = rkt.getenv(name)
+  cond
+  | !s: fallback
+  | ~else:
+      def n = String.to_number(s)
+      unless n is_a Real && n > 0
+      | error(~who: #'snapshot, "expected a positive number for " +& name, error.val(s))
+      n
+
+def scale = positive_setting("SNAPSHOT_SCALE", 0.4)
+def fps = positive_setting("SNAPSHOT_FPS", #false)
+// getenv returns mutable strings, whose Rhombus `==` compares identity.
+def hash_only = rkt.#{equal?}(rkt.getenv("SNAPSHOT_HASH_ONLY"), "1")
+// Optional one-based slide and epoch bounds for a focused
+// comparison, or independent render workers. An omitted upper bound is unbounded.
+def first_slide = positive_setting("SNAPSHOT_FROM", 1) - 1
+def last_slide = positive_setting("SNAPSHOT_TO", all_slides.length()) - 1
+def first_epoch = positive_setting("SNAPSHOT_EPOCH_FROM", 1) - 1
+def last_epoch = positive_setting("SNAPSHOT_EPOCH_TO", 1000000) - 1
+
+rkt_file.#{make-directory*}(dir)
+def manifest = rkt.#{open-output-file}(dir +& "/manifest.tsv", ~exists: #'truncate)
+rkt.fprintf(manifest, "scale\t~s\nfps\t~s\n", scale, fps)
 
 fun save(p :: pc.Pict, epoch :: Int, n :: Real, name :: String):
   def q = p.snapshot(epoch, n).scale(scale)
@@ -43,13 +68,36 @@ fun save(p :: pc.Pict, epoch :: Int, n :: Real, name :: String):
     draw.Bitmap([math.exact(math.ceiling(q.width)),
                  math.exact(math.ceiling(q.height))])
   q.draw(bm.make_dc())
-  bm.write(dir +& "/" +& name, ~kind: #'png)
+  rkt.fprintf(manifest, "frame\t~a\t~s\t~s\t~a\n", name, q.width, q.height,
+              digest.#{bytes->hex-string}(rkt.#{sha256-bytes}(bm.argb_pixels())))
+  unless hash_only
+  | bm.write(dir +& "/" +& name +& ".png", ~kind: #'png)
 
-rkt_file.#{make-directory*}(dir)
 for (mk in all_slides, i in 0..):
+  skip_when i < first_slide || i > last_slide
   def p = as_pict_of(mk())
+  def metadata = p.epoch_metadata(0)
+  rkt.fprintf(manifest, "slide\t~a\t~a\t~s\n", i, p.duration,
+              if metadata.has_key(#'transition) | metadata[#'transition] | #false)
   for (e in 0..p.duration):
-    save(p, e, 1.0, "s" +& i +& "_e" +& e +& ".png")
-    when e > 0
-    | save(p, e, 0.5, "s" +& i +& "_e" +& e +& "_mid.png")
+    skip_when e < first_epoch || e > last_epoch
+    def extent = p.epoch_extent(e)
+    rkt.fprintf(manifest, "epoch\t~a\t~a\t~s\n", i, e, extent)
+    def samples:
+      cond
+      | extent == 0: [1.0]
+      | fps:
+          def frames = math.exact(math.ceiling(extent * fps))
+          (for List (f in 0..frames): f / (extent * fps)) ++ [1.0]
+      | ~else: [0.0, 0.25, 0.5, 0.75, 1.0]
+    for (n in samples, f in 0..):
+      save(p, e, n, "s" +& i +& "_e" +& e +& "_f" +& f)
+    when fps && extent > 0
+    | def steps = math.max(1, math.exact(math.round(20 * extent)))
+      for (f in 0..steps + 1):
+        save(p, e, f / (1.0 * steps), "s" +& i +& "_e" +& e +& "_live" +& f)
+  rkt.#{flush-output}(manifest)
+  println("slide " +& (i + 1) +& ": " +& p.duration +& " epochs")
+  rkt.#{flush-output}()
+rkt.#{close-output-port}(manifest)
 println("wrote " +& dir)

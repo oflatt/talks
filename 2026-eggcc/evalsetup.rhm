@@ -25,13 +25,13 @@
 // this one emits up to that guard.
 
 import:
-  "glide/runtime.rhm" open
-  "slidehelpers.rhm" open
-  "magicmove.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
   "theme.rhm" open
   "egraph.rhm" open
-  "write.rhm".written_stroke
-  "write.rhm".written_shape
+  "slidehelpers/write.rhm".written_stroke
+  "slidehelpers/write.rhm".written_shape
   pict as pc
   draw
 
@@ -56,8 +56,7 @@ fun bril_block(label :: String, lines :: List) :: pc.Pict:
   def body:
     pc.stack(~sep: 4.0, ~horiz: #'left,
              ev_label(label), & for List (s in lines): ev_code("  " +& s))
-  put(frame_box(body.width + 2 * block_pad, body.height + 2 * block_pad, ~rounded: 6000,
-                ~arrive: #'fade),
+  put(frame_box(body.width + 2 * block_pad, body.height + 2 * block_pad, ~radius: -0.06),
       body, block_pad, block_pad)
 
 // The control-flow graph of the program as Bril has it: the loop test, the body
@@ -175,8 +174,7 @@ def opt_pict:
              ev_code("  t: int = neg a;"),
              ev_code("  lb: int = bitand a t;"),
              ev_code("  print lb;"))
-  put(frame_box(body.width + 2 * block_pad, body.height + 2 * block_pad, ~rounded: 6000,
-                ~arrive: #'fade),
+  put(frame_box(body.width + 2 * block_pad, body.height + 2 * block_pad, ~radius: -0.06),
       body, block_pad, block_pad)
 
 // ------------------------------------------------------------------ the e-graph
@@ -315,8 +313,7 @@ fun port_node(color :: String) :: pc.Pict:
 
 // ------------------------------------------------------------------- the slide
 fun slide_eval_setup():
-  def page = titled(eval_title, ~tag: "Eval setup title",
-                    ~nudge: [0.0, 0.0])
+  def page = titled(eval_title)
   fun node(color :: String, w :: Real, text :: String, kind, ~fill: fill :: String):
     match kind
     | #'tuple: tuple_node(w)
@@ -385,7 +382,6 @@ fun slide_eval_setup():
     // low and off to the right, clear of the arrow that comes down into the same
     // block from the loop
     { [#'says]: [bubble_at(target, ~spot: [en[0], en[1]], ~body: [450.0, 965.0],
-                           ~color: talk_blue,
                            ~content: prose([["finds the ", #'plain], ["lowest set bit", #'bold],
                                             [" of ", #'plain], ["a", #'bold_italic]])),
                  0.0, 0.0, band_callout] }

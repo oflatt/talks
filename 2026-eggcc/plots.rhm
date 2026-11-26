@@ -11,7 +11,7 @@
 // The numbers come from `plotdata.rhm`, which reads eggcc's own `profile.json`.
 
 import:
-  "glide/runtime.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
   "theme.rhm" open
   "plotdata.rhm" open
   pict as pc

@@ -5,7 +5,8 @@
 // the files beside it, and `all_slides` says which ones the talk shows and in what
 // order. The pieces, bottom to top:
 //
-//   theme.rhm      the faces, the page, the prose, the drawing bands
+//   deckstyle.rhm  the faces, the page and the prose
+//   theme.rhm      the sections, artwork, graph palette and drawing bands
 //   backdrop.rhm   the abstract e-graph behind the title
 //   term.rhm       `(a + 1) - 1`, the term the talk keeps coming back to
 //   codebox.rhm    the `update` program, as a box of code
@@ -27,7 +28,7 @@
 // keeping the old Keynote labels readable in the editor.
 
 import:
-  "glide/runtime.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
   "theme.rhm" open
   "opening.rhm" open
   "bigspace.rhm" open
@@ -125,7 +126,7 @@ module main:
   // file used to do for itself with a `held` wrapper around every slide in
   // `all_slides`. A slide's final epoch plays as the transition *off* it, so
   // without the hold whatever that epoch adds is never seen at rest.
-  import: "glide/show.rhm" open
+  import: "slidehelpers/glide/show.rhm" open
   // The logical number in the corner, the one `--skip` counts by. Keynote's own
   // "Slide Number" fields came through empty, so this is the only number drawn.
   set_slide_numbers(#true)

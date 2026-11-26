@@ -5,16 +5,20 @@
 #   make show SKIP=20  run it from slide 21, without building the twenty before
 #   make frames        render every epoch to frames/ as PNGs, for checking a change
 #   make check         list every press's duration and flag presses that change nothing
+#   make test          check the reusable helpers and starter
+#   make starter       show the example to copy for a new talk
 #   make clean         drop the PDF and the compiled code
 #
 # HELPERS.md says how the slides are built.
 
 # The deck depends on nothing outside this folder but a Rhombus snapshot with
-# slideshow: the drawing runtime it was written against lives in `glide/`.
+# slideshow: its reusable code, drawing runtime and fonts live in `slidehelpers/`.
 RACKET ?= racket
-SOURCES := $(wildcard *.rhm) $(wildcard glide/*) $(wildcard media/*)
+RACO ?= raco
+FRAMES ?= frames
+SOURCES := $(wildcard *.rhm) $(wildcard slidehelpers/*.rhm) $(wildcard slidehelpers/glide/*.rhm) $(wildcard slidehelpers/glide/*.rkt) $(wildcard slidehelpers/fonts/*) $(wildcard media/*)
 
-.PHONY: all show frames check clean
+.PHONY: all show frames check test starter clean
 
 all: talk.pdf
 
@@ -22,17 +26,23 @@ all: talk.pdf
 # screen's size rather than on paper. The page in the corner carries the same
 # number the live show does, which is the one to find after a crash.
 talk.pdf: $(SOURCES)
-	raco slideshow --widescreen --pdf -c -e -o $@ talk.rhm
+	$(RACO) slideshow --widescreen --pdf -c -e -o $@ talk.rhm
 
 show:
 	$(RACKET) talk.rhm $(if $(SKIP),--skip $(SKIP))
 
 frames:
-	$(RACKET) snapshot.rhm frames
+	$(RACKET) snapshot.rhm $(FRAMES)
 
 check:
 	$(RACKET) verify.rhm
 
+test:
+	$(RACKET) helpers-test.rhm
+
+starter:
+	$(RACKET) starter.rhm
+
 clean:
 	rm -f talk.pdf
-	rm -rf compiled glide/compiled
+	rm -rf compiled slidehelpers/compiled slidehelpers/glide/compiled

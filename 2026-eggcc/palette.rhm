@@ -1,0 +1,72 @@
+#lang rhombus
+// Eggcc meanings: graph states, matches, extractable sets and walks.
+import:
+  draw
+
+export:
+  keynote_blue
+  stateful_hex
+  node_white
+  node_green
+  node_fork
+  node_match
+  node_blob
+  node_es_0
+  node_es_1
+  node_es_2
+  state_class
+  value_class
+  realistic_green
+  branch_a_fill
+  branch_b_fill
+  branch_seed_fill
+  walk_a_line
+  effect_safe_green
+  walk_b_line
+  walk_seed_line
+  blob_alpha
+
+// The e-graph. Blue is what says a thing is stateful, as the original deck had it:
+// the state values and the `update`s that thread them carry a blue border, the
+// edges between them are blue, and everything pure is black.
+def keynote_blue = draw.Color(4, 51, 255)
+def stateful_hex = "0433FF"
+def node_white = "FFFFFF"
+def node_green = "B7E3A6"                     // what extraction picked
+def node_fork = "F9C4C4"                      // and what it picked twice
+def node_match = "FFE9A3"                     // and what a rule has just matched
+// the dashed lines that say two nodes are one class: of states, and of values
+def state_class = draw.Color(79, 143, 0)      // ω1 ≡ ω2
+def value_class = draw.Color(255, 147, 0)     // v2 ≡ x
+// words set beside a graph whose classes are drawn: the state class's own green,
+// darkened to read as type, so the words and the dashes are one green
+def realistic_green = draw.Color(56, 104, 0)
+
+// The two extractable sets the statewalk DP finds on this graph, as fills. They are
+// one hue in two strengths rather than two hues: the sets are nested -- the deeper
+// one is the paler one and `v2` besides -- so deeper reading as *more* is what they
+// mean, and a pair that differs in lightness stays two things under any colour
+// vision. Both are pale enough to read black text.
+def node_blob = "EFE6FA"                      // the mass an extractable set covers
+def node_es_0 = "E9DDF8"                      // what the bare argument state reaches
+def node_es_1 = "C3A9E8"                      // what every walk through one write reaches
+def node_es_2 = "8E6BC4"                      // and that, plus the redundant write's value
+
+// The two statewalks out of the argument state on the update example: one through
+// the write the rule added, one through both of the program's writes. Two hues and
+// not two strengths of one: they are two different walks, not more and less of the
+// same thing. The first is extraction's own green -- it is the walk the extraction
+// takes -- and the second purple. The fill is a class the walk reached, and the mass
+// of what it can build; the line is the walk itself, and the border of every node it
+// runs through, a darker shade of the same hue.
+def branch_a_fill = node_green                 // through the write the rule added
+def branch_b_fill = "C9B6E6"                  // through both of the program's writes
+def branch_seed_fill = "DCDCE4"               // and the walk that is only the state
+def walk_a_line = "3C7D24"
+// the same green as a colour this deck sets type in: the word "Effect-Safe" where it
+// first appears, which is the walk extraction takes
+def effect_safe_green = draw.Color(0x3C, 0x7D, 0x24)
+def walk_b_line = "5B3E9A"
+def walk_seed_line = "6E6E82"
+// how strongly a mass of what a walk can build is laid under the graph
+def blob_alpha = 0.75

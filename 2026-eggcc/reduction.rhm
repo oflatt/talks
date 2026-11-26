@@ -3,12 +3,12 @@
 // that says why the rest of the section is needed at all.
 
 import:
-  "glide/runtime.rhm" open
-  "slidehelpers.rhm" open
-  "magicmove.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
   "theme.rhm" open
   "egraph.rhm" open
-  "write.rhm".already
+  "slidehelpers/write.rhm".already
   pict as pc
   draw
 
@@ -217,7 +217,7 @@ def np_picked_keys:
 // chain of assignments, a clause class at a time, the root, and last the thing the
 // whole picture is for: an effect-safe extraction is a satisfying assignment.
 fun slide_nphard():
-  def page = titled(nphard_title, ~tag: "NP-hardness title", ~nudge: [0.0, 0.0])
+  def page = titled(nphard_title)
   // A label, and a node with one in the middle of it.
   //
   // The box is drawn empty and the label laid over it as a pict, rather than handed
@@ -437,9 +437,9 @@ fun slide_nphard():
   // than callouts -- neither of them is about any one node -- so they get the
   // bubble without the spike, stacked in the column the formula started in.
   fun np_note(key, ~at: at :~ List, ~color: color, ~rows: rows :: List) :: Map:
-    { key: [make_bubble(~color: color, prose_stack(rows)), at[0], at[1], band_callout] }
+    { key: [make_bubble(~padding: 30, ~color: color, prose_stack(rows)), at[0], at[1], band_callout] }
   def np_give_up:
-    { #'giveup: [make_bubble(~color: talk_red,
+    { #'giveup: [make_bubble(~padding: 30, ~color: talk_red,
                              robot_says(#'puzzled,
                                         prose_stack([[["Problem is NP-hard!", #'bold]],
                                                      [["Give up??", #'bold]]]),
@@ -525,9 +525,9 @@ fun np_wire_specs(layer :: pc.Pict, es :~ List, at :~ Map) :: pc.Pict:
   for values(q :~ pc.Pict = layer) (e :~ List in es):
     cond
     | e[0] == #'state:
-        arrow(~on: q, at[e[1]], at[e[2]], ~color: keynote_blue, ~line_width: 6, ~gap: 4)
+        arrow(~on: q, at[e[1]], at[e[2]], ~color: keynote_blue, ~line_width: 6)
     | e[0] == #'root:
-        arrow(~on: q, at[e[1]], at[e[2]], ~color: "black", ~line_width: 4, ~gap: 4)
+        arrow(~on: q, at[e[1]], at[e[2]])
     | ~else:
         arrow(~on: q, at[e[1]], at[e[2]], ~color: np_dashes[e[0] :~ Int],
-              ~line_width: 3, ~gap: 4)
+              ~line_width: 3)

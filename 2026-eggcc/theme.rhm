@@ -1,168 +1,46 @@
 #lang rhombus/and_meta
-// The deck's furniture: the three faces it is set in and the check that they are
-// the ones being drawn with, the page a slide starts from, the words a bubble is
-// written in, and the bands that say what is drawn over what.
-//
-// Everything here is about how the talk looks rather than about what it says, so
-// the scheme is one edit and nothing downstream has an opinion about it.
-
+// Eggcc content: sections, graph palette, artwork and drawing bands.
 import:
-  "glide/runtime.rhm" open
-  "slidehelpers.rhm" open
-  "magicmove.rhm" open
-  "write.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/deckstyle.rhm"
+  "slidehelpers/deckstyle.rhm" open
+  "palette.rhm"
+  "palette.rhm" open
+  "slidehelpers/magicmove.rhm" open
+  "slidehelpers/write.rhm" open
   pict as pc
   pict/text as text
   draw
 
 export:
-  as_pict
+  all_from(.deckstyle)
+  all_from(.palette)
   band_callout
   band_chip
   band_flight
   band_point
   band_rule
   band_wires
-  blank_slide
-  bubble_at
-  code
-  code_face
-  code_font
-  code_indent
-  code_sub
   divider
-  fill_width
-  frame_box
-  greek
   in_section
-  math_face
-  math_font
-  math_text
-  code_text
-  prose_text
-  box_dx
-  box_dy
   media
-  crop_pict
   robot
   robot_says
   wand
   pickaxe
   node_font
-  prose
-  prose_face
-  prose_font
-  prose_stack
-  put
   segs_pict
   segs_pieces
-  slide_height
-  slide_width
-  small_prose
-  staged
-  titled
-  title_face
-  title_text
-  title_x
-  title_y
-  page_canvas
   with_icon
-
-def slide_width = 1920.0
-def slide_height = 1080.0
-
-// ------------------------------------------------------------------------ faces
-// The deck is set in three faces, and every run names one of these rather than a
-// typeface, so the scheme is one edit and a fourth face cannot creep in unnamed:
-//
-//   `prose_font`  titles, captions, callouts -- anything read as English
-//   `code_font`   the code boxes, and the e-graph node labels, which are the same
-//                 program terms drawn as a graph
-//   `math_font`   Greek, primes and the rewrite rules -- the notation, not the code
-//
-// `code_font` is the theme default too, so a run naming no typeface gets it. That
-// default is why the Greek has to be said out loud: PT Mono has no Greek at all,
-// so every unnamed sigma in this file was drawn by whatever racket/draw reached
-// for instead -- Noto Sans on this machine, something else on a Mac. Naming the
-// face is the difference between choosing one and being handed one.
-// `fonts` is a folder beside this file. Anything in it is loaded before a
-// single glyph is measured, so a deck can carry the faces it is set in rather
-// than hope for them. (It works wherever pango draws through fontconfig, which
-// is the Mac and Linux; Windows only sees fonts that are installed, so there
-// the files in `fonts` are what to install.)
-register_fonts("fonts")
-//
-// A face with a stand-in is asked for by whichever name this machine has:
-// Helvetica Neue is Apple's, and where it is not installed the deck is set in
-// Nimbus Sans, the Helvetica clone with Helvetica's metrics. fontconfig aliases
-// one name to the other on Linux; `resolved_font` is the same decision made
-// here, so that it holds where there is no fontconfig to make it.
-def prose_font = resolved_font("Helvetica Neue", "Nimbus Sans")
-def code_font = "PT Mono"
-def math_font = resolved_font("Times New Roman", "Tinos")
-
-// Every size in this deck is a number of pixels on the 1920 x 1080 slide. On the
-// Mac, where the deck was written, racket/draw's points are pixels; on Windows
-// and Linux it scales a point by 96/72, and every face came out a third too
-// large -- titles running off the page, code overflowing its boxes. So every
-// `draw.Font` here says `~in_pixels: #true`, and the default face that
-// `current_font()` hands to anything that names none is made pixel-sized too.
-text.current_font(text.current_font() with (in_pixels = #true))
-
-// The e-graph node labels get their own name because which face they want is a
-// judgement rather than a fact. They follow the notation: they sit beside the
-// rewrite rules, they hold the same Greek and primes, and PT Mono draws `0` with a
-// slash through it and gives `1` a flag, which is wrong for a term in a graph.
-// Setting this to `code_font` draws them as the code boxes instead -- but then every
-// sigma needs an exception, because PT Mono has no Greek at all.
-// the nodes of an e-graph are labelled in the code's own face: `update` in the
-// graph is the `update` in the program
-def node_font = code_font
-
-current_default_font(code_font)
-
-// ------------------------------------------------------------------------ fonts
-// racket/draw substitutes silently when a family is missing, and a substitute
-// with different metrics is exactly what goes wrong here: line spacing in this
-// runtime is a percentage of the *font size*, so the leading does not move when
-// the face does -- only the substitute's ink height does. With Noto Sans
-// standing in for Helvetica Neue, the 116pt title's two lines overlapped by
-// 5.6pt and ran together.
-//
-// So name every family the deck asks for and refuse to run on the wrong one. A
-// family may declare a stand-in, for the case where it cannot be installed at
-// all (Helvetica Neue is Apple's); the stand-in has to be installed, and the
-// name has to actually resolve to it, which is checked by measuring -- a font
-// reports the face that was asked for, not the one that was drawn.
-//
-// `fonts` is a folder beside this file: see `register_fonts` above the faces.
-//
-// One entry per face the deck is set in. Two entries used to be here that were not
-// faces: Medium is a weight of the sans that Keynote wrote out as a family of its
-// own, and the single Arial run was on an empty string. Both are gone rather than
-// checked.
-check_fonts(
-  [code_font],
-  [prose_font, "Nimbus Sans"],                // Helvetica clone, Helvetica metrics
-  [math_font, "Tinos"]                        // metric-compatible with Times
-)
 
 // Images sit next to this file, so the program travels as a folder.
 def media = media_lookup("media")
 
-// The runtime builds Racket picts, but rhombus/pict's animation works on its own
-// `Pict`. `Pict.from_handle` is glide-pptx's own bridge between the two -- its
-// README calls it exactly that.
-// A Racket pict from the runtime crosses over; a `Pict` is already across.
-fun as_pict(q): if q is_a pc.Pict | q | pc.Pict.from_handle(q)
 
-// A slide that was several: `base_canvas` is what shows before the first click,
-// and each stage fades in over everything already on screen, one click apiece.
-//
-// `wire(p, k)` adds what is drawn *between* elements -- the edges of a graph --
-// to the picture at stage `k`: to the base for `k = 0`, and for each later stage
-// to a ghost of the base under the stage's own elements, so that an edge can join
-// a node the stage adds to one that was there already, and fades in with it.
+// Graph labels are program terms, set in the code face.
+def node_font = code_font
+
 // ---------------------------------------------------------------------------
 // The talk's sections.
 //
@@ -234,73 +112,6 @@ fun in_section(k :: Int, mk):
     fun ():
       section_header(sections, ~at: k, ~canvas: as_pict(mk())))
 
-fun staged(base_canvas, stages, ~wire: wire = fun (p, k): p):
-  def base = wire(as_pict(base_canvas), 0)
-  for values(p = base) (st in stages, k in 1..):
-    def extra:
-      wire(pc.overlay(~horiz: #'left, ~vert: #'top, base.ghost(), as_pict(st)), k)
-    fade_in(p, extra, ~horiz: #'left, ~vert: #'top)
-
-
-// Every word the deck draws goes through one of these three, so that it is text
-// that writes itself when a press brings it on: `written_text` carries the glyph
-// outlines its pen traces, and settles into exactly the text `pict.text` draws.
-//
-// `~arrive` says how prose comes on. Sentences -- what a bubble says, an equation
-// -- are written, letter by letter. A label -- a big short word over a picture,
-// read at a glance -- pops instead (`#'pop`), and a title fades (`#'fade`).
-fun prose_text(s :: String, ~size: size :: Real = 40.0,
-               ~bold: bold :: Boolean = #false, ~italic: italic :: Boolean = #false,
-               ~color: color = "black",
-               ~arrive: arrive = #'write) :: pc.Pict:
-  def font = draw.Font(~in_pixels: #true, ~name: prose_font, ~size: size,
-                       ~weight: if bold | #'bold | #'normal,
-                       ~style: if italic | #'italic | #'normal)
-  match arrive
-  | #'pop: popped(pc.text(s, ~font: font).colorize(as_color(color)))
-  | #'fade: faded(pc.text(s, ~font: font).colorize(as_color(color)))
-  | ~else: written_text(s, ~color: color, ~font: font)
-fun code_text(s :: String, ~size: size :: Real = code_size,
-              ~italic: italic :: Boolean = #false, ~color: color = "black",
-              ~arrive: arrive = #'write) :: pc.Pict:
-  def font = draw.Font(~in_pixels: #true, ~name: code_font, ~size: size,
-                       ~style: if italic | #'italic | #'normal)
-  match arrive
-  | #'pop: popped(pc.text(s, ~font: font).colorize(as_color(color)))
-  | #'fade: faded(pc.text(s, ~font: font).colorize(as_color(color)))
-  | ~else: written_text(s, ~color: color, ~font: font)
-fun math_text(s :: String, ~size: size :: Real = code_size, ~color: color = "black") :: pc.Pict:
-  written_text(s, ~color: color, ~font: draw.Font(~in_pixels: #true, ~name: math_font, ~size: size))
-
-// Where Keynote's text boxes put their ink: 4 across and 3 down from the corner of
-// the box, measured against the deck's 48pt labels. A label that used to be a text
-// box at (x, y) is text at (x + box_dx, y + box_dy).
-def box_dx = 4.0
-def box_dy = 3.0
-
-// The size the code box is set at, which the rule under it is scaled to match.
-def code_size = 40.0
-
-def code_face = draw.Font(~in_pixels: #true, ~name: code_font, ~size: code_size)
-def math_face = draw.Font(~in_pixels: #true, ~name: math_font, ~size: code_size)
-fun code(s :: String) :: pc.Pict: code_text(s)
-fun code_sub(s :: String) :: pc.Pict: code(s).scale(0.6)
-// the Greek is set in the notation face, as everywhere else in the deck: PT Mono
-// has none
-fun greek(s :: String) :: pc.Pict: math_text(s)
-def code_indent = code("  ").width    // the body, inside the signature
-
-// A bordered box, drawn from its path so that a press can write it. `~rounded` is
-// in OOXML's units, thousandths of a percent of the shorter side, as the shapes
-// Keynote exported had it.
-// `~arrive: #'fade` for the box round a block of code, which comes up whole while
-// its lines pop in, rather than being traced.
-fun frame_box(w :: Real, h :: Real, ~rounded: r = #false, ~arrive: arrive = #'write) :: pc.Pict:
-  def radius = if r | r / 100000.0 * math.min(w, h) | 0.0
-  def box = written_shape(rounded_path(w, h, radius), ~width: w, ~height: h,
-                          ~fill: "white", ~line: "black", ~line_width: 1.0)
-  if arrive == #'fade | faded(box) | box
-
 // A line built from its pieces, in the order they are written. A piece with a role
 // is one that stands for a node in the graph; `#false` is punctuation.
 fun segs_pict(segs :~ List) :: pc.Pict:
@@ -317,60 +128,6 @@ fun segs_pieces(segs :~ List) :: List:
               | acc ++ [[role, pc.beside(~vert: #'bottom, & ps), dx]]),
              dx + w)
   out
-
-// A pict at (x, y) on `base`, top-left corner; `p` may be one of the runtime's picts.
-fun put(base :: pc.Pict, p, x :: Real, y :: Real) :: pc.Pict:
-  pc.overlay(~horiz: #'left, ~vert: #'top, ~dx: x, ~dy: y, base, as_pict(p))
-
-// A pict scaled to exactly the width it is given, up or down.
-fun fill_width(p :: pc.Pict, w :: Real) :: pc.Pict: p.scale(w / p.width)
-
-// A bubble pointing at a node, on a transparent layer of its own.
-//
-// Built once and handed to every press that shows it: a bubble rebuilt per press is
-// a new pict each time, and a new pict fades in over the old one instead of staying
-// put. What it points at is a laundered ghost of the node placed where that node
-// goes -- the callout needs something to aim at, and a second copy of the node
-// itself would be a second thing to find. `~body` is where the bubble's own corner
-// lands; the spike is worked out from there.
-// `~also` is more things it points at, each as `[pict, [x, y]]`: one body, a spike
-// apiece, for a remark about two things at once -- a node and the line of code it
-// came from.
-fun bubble_at(node, ~spot: spot :~ List, ~body: body :~ List,
-              ~color: color, ~content: content :: pc.Pict,
-              ~also: also :: List = []) :: pc.Pict:
-  def marker = pc.blank(~width: 1.0, ~height: 1.0)
-  def target = as_pict(node).launder().ghost()
-  def others = for List ([p, at] in also): [as_pict(p).launder().ghost(), at]
-  def probe:
-    for values(q :~ pc.Pict = put(put(blank_slide, marker, body[0], body[1]),
-                                  target, spot[0], spot[1])) ([g, at] in others):
-      put(q, g, (at :~ List)[0], (at :~ List)[1])
-  multi_callout(~on: probe, ~place: marker,
-                ~at: [target] ++ (for List ([g, _] in others): g),
-                ~color: color, ~padding: 18.0, content)
-
-// A word for a bubble that has to fit somewhere narrow.
-fun small_prose(s :: String) :: pc.Pict: prose_text(s, ~size: 32.0, ~bold: #true)
-
-// A sentence for a bubble, in the deck's Helvetica Neue: each item is a string
-// and how it is set, `#'plain`, `#'bold`, `#'bold_italic` -- for the one word in a
-// bubble that names a thing rather than says it -- or `#'sub`.
-def prose_face = draw.Font(~in_pixels: #true, ~name: prose_font, ~size: 40.0)
-fun prose(items :: List) :: pc.Pict:
-  pc.beside(~vert: #'bottom,
-            & for List ([s, style] in items):
-                match style
-                | #'bold: prose_text(s, ~bold: #true)
-                | #'bold_italic: prose_text(s, ~bold: #true, ~italic: #true)
-                | #'sub: prose_text(s).scale(0.6)
-                | ~else: prose_text(s))
-
-// Several of those, stacked. A bubble beside the code box has the slide's right
-// half to live in, and a sentence long enough to need more than that is broken
-// across lines here rather than left to run off the edge.
-fun prose_stack(rows :: List) :: pc.Pict:
-  pc.stack(~sep: 4.0, ~horiz: #'left, & for List (r in rows): prose(r))
 
 // The robot, from the 2022 explanations talk, saying something. It is the deck's
 // one recurring character: it turns up when a moment is worth a face and nowhere
@@ -463,47 +220,6 @@ fun wand(~size: size :: Real = 120.0) :: pc.Pict:
              star(46.0, 30.0, 8.0, 3.0),
              star(104.0, 76.0, 7.0, 2.5))
 
-// A window onto a pict: the pict drawn through a hole of its own, which is what
-// lets the outline show the corner of a section that says what it was rather than
-// the whole slide shrunk to a stamp nobody can read.
-//
-// The box is padded down to the window and the drawing clipped to the box, with the
-// pict library's own `clip`. Not a clipping region set on the dc by hand: a `Region`
-// installed that way is taken in device coordinates, so the window was right only
-// while the cropped pict was drawn at the origin -- placed inside another picture at
-// an offset and a scale, as the shots are on the outline slide, it fell elsewhere
-// and clipped away most of what was inside it.
-fun crop_pict(p :: pc.Pict, ~at: at :~ List, ~size: size :~ List) :: pc.Pict:
-  def [x, y] = at
-  def [w, h] = size
-  p.pad(~left: -x, ~top: -y,
-        ~right: -(p.width - x - w), ~bottom: -(p.height - y - h))
-    .clip()
-
-// A slide with the deck's title at the deck's place, and nothing else yet.
-//
-// The title is text rather than Keynote's text box, so that it is a thing the deck
-// can write. `~box` is where Keynote's box was; the text lands where the box put
-// its ink -- measured, on the box's 85pt bold: 4 across and 15 up from the corner
-// -- give or take the letter-spacing Keynote took out. `~tag` is kept for Glide,
-// which names a slide's title by it; `~nudge` is a correction to where it goes.
-def title_face = draw.Font(~in_pixels: #true, ~name: prose_font, ~size: 85.0, ~weight: #'bold)
-def title_x = 95.0 + 4.0
-def title_y = 85.0 - 15.0
-// The title on its own, for a slide that changes its title while everything under
-// it stays: a frame key. A title fades rather than writes -- it is read whole -- so
-// a press that brings one on fades it up, and one that changes it cross-fades.
-fun title_text(title :: String) :: pc.Pict: faded(pc.text(title, ~font: title_face))
-// The white page every slide starts from.
-fun page_canvas() :: pc.Pict:
-  as_pict(slide_canvas(~width: slide_width, ~height: slide_height,
-                       ~background: hex("FFFFFF")))
-fun titled(title :: String, ~tag: tag :: String,
-           ~nudge: nudge :: maybe(List) = #false,
-           ~box: box :: List = [95.0, 85.0]) :: pc.Pict:
-  def [nx, ny] = nudge || [0.0, 0.0]
-  put(page_canvas(), title_text(title), box[0] + 4.0 + nx, box[1] - 15.0 + ny)
-
 // Keynote's little "program becomes a tree" icon in the top-right corner.
 fun with_icon(canvas :: pc.Pict) :: pc.Pict:
   fun box():
@@ -547,10 +263,7 @@ fun with_icon(canvas :: pc.Pict) :: pc.Pict:
                              ~fill: hex("000000"))))
   arrows(~on: put(canvas, icon, 1476.341, 50.118),
          [[b2, b1], [b2, b3], [b5, b3], [b5, b6], [b7, b4], [b4, b1], [b4, b2], [b4, b5]],
-         ~line_width: 2)
-
-// A transparent slide, for a layer that goes over the page.
-def blank_slide = pc.blank(~width: slide_width, ~height: slide_height)
+         ~line_width: 2, ~gap: 0)
 
 // What is drawn over what, bottom to top:
 //

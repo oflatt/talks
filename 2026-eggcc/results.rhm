@@ -8,15 +8,15 @@
 // arrives in.
 
 import:
-  "glide/runtime.rhm" open
-  "slidehelpers.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
   "theme.rhm" open
   "plots.rhm" open
   "plotdata.rhm".cdf_series
   "plotdata.rhm".cdf_timeout_secs
-  "write.rhm".write
-  "write.rhm".writer
-  "write.rhm".extent_for
+  "slidehelpers/write.rhm".write
+  "slidehelpers/write.rhm".writer
+  "slidehelpers/write.rhm".extent_for
   pict as pc
   draw
 
@@ -36,7 +36,7 @@ fun slide_cdf():
     pc.text("Eggcc Extraction Performance on Polybench and Bril Benchmark Suites",
             ~font: draw.Font(~in_pixels: #true, ~name: prose_font, ~size: 34.0, ~weight: #'bold))
   def page:
-    put(titled("Extraction is Fast in Practice", ~tag: "Extraction CDF title", ~nudge: [0.0, 0.0]),
+    put(titled("Extraction is Fast in Practice"),
         caption, cdf_x + (cdf_w - caption.width) / 2, cdf_y - 66.0)
   fun scene(ks :~ List, ~sweep: sweep = #false, ~sweep_alpha: sweep_alpha = 1.0) :: pc.Pict:
     pc.overlay(~horiz: #'left, ~vert: #'top, page,
@@ -108,14 +108,13 @@ fun slide_cdf():
 //
 // The green box is Keynote's, kept: it is the sentence the chart is evidence for.
 fun slide_perf():
-  def page = titled("Fast Effect-safe Extraction in Practice",
-                    ~tag: "Perf chart title", ~nudge: [0.0, 0.0])
+  def page = titled("Fast Effect-safe Extraction in Practice")
   fun scene(ours :: Real, llvm :: Real, solver :: Real) :: pc.Pict:
     pc.overlay(~horiz: #'left, ~vert: #'top, page,
                perf_chart(~ours: ours, ~llvm: llvm, ~solver: solver))
   def verdict:
     def bubble :~ pc.Pict:
-      make_bubble(~color: talk_green,
+      make_bubble(~padding: 30, ~color: talk_green,
                   pc.stack(~horiz: #'center,
                            prose_text("Non-trivial", ~size: 75.0, ~bold: #true),
                            prose_text("e-graphs!", ~size: 75.0, ~bold: #true)))

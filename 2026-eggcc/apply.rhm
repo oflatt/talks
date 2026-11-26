@@ -6,8 +6,8 @@
 // fly out and become the regions round the classes they make.
 
 import:
-  "glide/runtime.rhm" open
-  "magicmove.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/magicmove.rhm" open
   "theme.rhm" open
   "codebox.rhm" open
   "egraph.rhm" open

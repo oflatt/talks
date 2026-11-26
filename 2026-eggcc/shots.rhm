@@ -7,7 +7,7 @@
 // here, so a section that changes brings its own reminder with it.
 
 import:
-  "glide/runtime.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
   "theme.rhm" open
   "opening.rhm" open
   "updates.rhm" open

@@ -8,10 +8,10 @@
 // out of this.
 
 import:
-  "glide/runtime.rhm" open
-  "slidehelpers.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
   "theme.rhm" open
-  "write.rhm" open
+  "slidehelpers/write.rhm" open
   pict as pc
   draw
 
@@ -41,7 +41,7 @@ fun chain_wire(q :: pc.Pict, n :~ Map, es :~ List,
                ~color: color = "black", ~line_width: lw :: Real = 4,
                ~dash: dash :: Boolean = #false) :~ pc.Pict:
   for values(acc :~ pc.Pict = q) (e :~ List in es):
-    arrow(~on: acc, n[e[0]], n[e[1]], ~color: color, ~line_width: lw, ~gap: 4,
+    arrow(~on: acc, n[e[0]], n[e[1]], ~color: color, ~line_width: lw,
           ~line_style: if dash | #'short_dash | #'solid)
 
 // A node of an e-graph: a rounded box with a label in the middle. Both graphs in
@@ -50,7 +50,7 @@ fun chain_wire(q :: pc.Pict, n :~ Map, es :~ List,
 // second thing laid on top, and a translucent wash over the box tints the label
 // along with it.
 //
-// The fills and the stateful blue are in the palette, in `slidehelpers.rhm`.
+// The fills and the stateful blue are in `palette.rhm`, re-exported by the theme.
 
 
 // The runtime's `hex` builds the runtime's own colour, which is not the one the

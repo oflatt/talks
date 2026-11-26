@@ -3,9 +3,9 @@
 // that says why the space of rewrites is big and why an e-graph can hold it.
 
 import:
-  "glide/runtime.rhm" open
-  "slidehelpers.rhm" open
-  "magicmove.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
   "theme.rhm" open
   "term.rhm" open
   "codebox.rhm" open
@@ -13,11 +13,11 @@ import:
   "rules.rhm" open
   "apply.rhm" open
   "steps.rhm" open
-  "write.rhm".already
-  "write.rhm".manim_smooth
-  "write.rhm".clamp01
-  "write.rhm".popped
-  "write.rhm".written_shape
+  "slidehelpers/write.rhm".already
+  "slidehelpers/write.rhm".manim_smooth
+  "slidehelpers/write.rhm".clamp01
+  "slidehelpers/write.rhm".popped
+  "slidehelpers/write.rhm".written_shape
   pict as pc
   draw
 
@@ -92,7 +92,7 @@ fun slide_12():
   // the press that leaves that picture puts the term and the rules where this slide
   // draws them, and a title set even slightly differently is the one thing on the
   // slide that would move.
-  def base_canvas = titled(flow_title, ~tag: "Big space title", ~nudge: [0.0, 0.0])
+  def base_canvas = titled(flow_title)
 
   // The rules, each under a key of its own rather than all three in one picture:
   // a rule that comes over to what it matched is that key drawn somewhere else, and
@@ -164,7 +164,7 @@ fun slide_12():
   // the other and the spread is across it, rather than pinned to sides chosen for
   // where the nodes end up.
   fun blue_shifted(q, from, to, shift :: Real, ~bend: bend :: Real = 0.0):
-    arrow(~on: q, from, to, ~line_width: 4, ~gap: 4, ~color: keynote_blue, ~shift: shift,
+    arrow(~on: q, from, to, ~color: keynote_blue, ~shift: shift,
           ~bend: bend)
   // The two lines of a pair leave and arrive a little apart and bow away from each
   // other, so they read as two edges rather than one drawn twice: the offset says
@@ -178,7 +178,7 @@ fun slide_12():
   fun wire(layer :: pc.Pict, es :~ List, at :~ Map) :: pc.Pict:
     fun eq(q, x, y, col):
       arrow(~on: q, x, y, ~style: #'line, ~line_style: #'short_dash,
-            ~color: col, ~line_width: 4)
+            ~color: col, ~gap: 0)
     // one edge becoming another, `e[3]` of the way: the arrow from the sum to `a`
     // stepping aside for the class line -- the same arrow, slid over
     fun morph(q, e :~ List):
@@ -190,7 +190,7 @@ fun slide_12():
       def from = at[e[1]]
       def to = at[e[2]]
       match e[0]
-      | #'op: arrow(~on: q, from, to, ~line_width: 4, ~gap: 4)
+      | #'op: arrow(~on: q, from, to)
       | #'op_blue: blue_shifted(q, from, to, 0.0)
       // `1 − 1` takes the same node for both of its operands, so it needs two
       // arrows: one arrow would say the operator takes one thing. Each is a spec
@@ -246,8 +246,8 @@ fun slide_12():
       put(put(pc.blank(~width: 2 * lane_pad, ~height: y1 - y0 + 2 * lane_pad),
               top, lane_pad, lane_pad),
           bot, lane_pad, y1 - y0 + lane_pad)
-    def line = drawn_arrow(~on: lane, top, bot, ~line_width: 4,
-                           ~color: draw.Color(150, 150, 150))
+    def line = drawn_arrow(~on: lane, top, bot,
+                           ~gap: 0, ~color: draw.Color(150, 150, 150))
     def word = prose_text("data flow", ~color: draw.Color(0x78, 0x78, 0x78), ~arrive: #'pop)
     // the words sit left of the line, centred on its middle, far enough over to
     // clear it
@@ -562,7 +562,7 @@ fun slide_12():
                           [["resulting term", #'plain]]]))
     { #'task: [bubble_at(r_out[0], ~spot: [r_out[1], r_out[2]],
                          // right of the bottom row's class, level with it
-                         ~body: [1300.0, 860.0], ~color: talk_blue,
+                         ~body: [1300.0, 860.0],
                          ~content: content),
                0.0, 0.0, band_above] }
 
@@ -720,7 +720,7 @@ fun slide_12():
     for values(q :~ pc.Pict = layer) (e :~ List in es):
       skip_when e[0] != #'point
       arrow(~on: q, at[e[1]], at[e[2]], ~line_width: 3,
-            ~color: chip_line_color, ~gap: 4, ~line_style: #'short_dash,
+            ~color: chip_line_color, ~line_style: #'short_dash,
             ~from_at: pc.Find.bottom(as_pict(at[e[1]]), ~dy: 4))
   // one press between two frames, with everything a press on this slide needs
   fun press(a :: Frame, b :: Frame, ~extent: extent :: Real) :: pc.Pict:

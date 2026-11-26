@@ -3,25 +3,25 @@
 // into an e-graph, a rule over them, and the extraction that gets it wrong.
 
 import:
-  "glide/runtime.rhm" open
-  "slidehelpers.rhm" open
-  "magicmove.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
   "theme.rhm" open
   "codebox.rhm" open
   "rules.rhm" open
   "chain.rhm" open
   "apply.rhm" open
-  "write.rhm".writer
-  "write.rhm".write
-  "write.rhm".extent_for
-  "write.rhm".unwrite_pace
-  "write.rhm".already
-  "write.rhm".popped
-  "write.rhm".ink_bounds
-  "write.rhm".Arrival
-  "write.rhm".arriving
-  "write.rhm".pop_frame
-  "write.rhm".current_draw
+  "slidehelpers/write.rhm".writer
+  "slidehelpers/write.rhm".write
+  "slidehelpers/write.rhm".extent_for
+  "slidehelpers/write.rhm".unwrite_pace
+  "slidehelpers/write.rhm".already
+  "slidehelpers/write.rhm".popped
+  "slidehelpers/write.rhm".ink_bounds
+  "slidehelpers/write.rhm".Arrival
+  "slidehelpers/write.rhm".arriving
+  "slidehelpers/write.rhm".pop_frame
+  "slidehelpers/write.rhm".current_draw
   "yarn.rhm" open
   pict as pc
   draw
@@ -458,7 +458,7 @@ fun update_opening() :: Map:
   // state nothing reads; a red bubble says how it differs as that strand turns red,
   // and another red one says the e-graph cannot help but hold it; and everything over
   // the program is unwritten, leaving the program alone under its title
-  { #'pict: pc.switch(fade_in(canvas, code_layer, ~horiz: #'left, ~vert: #'top),
+  { #'pict: pc.switch(reveal(canvas, code_layer),
                       pc.overlay(~horiz: #'left, ~vert: #'top, plain, write(explain_plain))
                         .refocus(plain),
                       moving,
@@ -485,7 +485,7 @@ fun slide_egraph():
 
 // The page under the graph, drawn once and never animated: the title and the code.
 fun egraph_page(parts :~ Map, title :: String, ~tag: tag :: String) :: pc.Pict:
-  put(titled(title, ~tag: tag, ~nudge: [0.0, 0.0]),
+  put(titled(title),
       code_pict(parts, ~states: #true), code_x, code_y)
 
 // The presses that build the graph, one line of the program at a time.
@@ -541,7 +541,6 @@ fun egraph_frames(parts :~ Map) :: List:
   def statewalk_over:
     { #'statewalk: [bubble_at(chain_plain[#'ret], ~spot: chain_spots[#'ret],
                               ~body: (chain_bubbles :~ Map)[#'statewalk],
-                              ~color: talk_blue,
                               ~content: prose([["state walk", #'bold],
                                                [" uses memory linearly", #'plain]])),
                     0.0, 0.0, band_callout] }
@@ -559,7 +558,6 @@ fun egraph_frames(parts :~ Map) :: List:
                               ~also: [[line_end, [line_x() + first.width + 4.0,
                                                   line_y(0) + first.height / 2 - 8.0]]],
                               ~body: (chain_bubbles :~ Map)[#'redundant],
-                              ~color: talk_blue,
                               ~content: robot_says(
                                           #'idea,
                                           pc.stack(~sep: 2.0, ~horiz: #'center,
@@ -675,8 +673,7 @@ fun rue_frames(parts :~ Map) :: List:
 // other.
 fun slide_fork():
   def parts = code_parts()
-  def canvas = titled("Extraction Goes Wrong", ~tag: "Extraction failure title",
-                      ~nudge: [0.0, 0.0])
+  def canvas = titled("Extraction Goes Wrong")
   chain_slide(put(canvas, code_pict(parts, ~states: #true), code_x, code_y),
               fork_frames(parts))
 

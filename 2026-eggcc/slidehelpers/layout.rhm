@@ -1,0 +1,62 @@
+#lang rhombus
+// Placing picts and revealing slide layers; independent of any deck or runtime.
+import:
+  pict open
+  "write.rhm" open
+
+export:
+  as_pict
+  put
+  fill_width
+  crop_pict
+  reveal
+  fade_in
+  staged
+
+// Accept native Rhombus picts and Racket pict handles at the layout boundary.
+fun as_pict(q) :: Pict: if q is_a Pict | q | Pict.from_handle(q)
+
+// A pict at (x, y) on `base`, top-left corner; `p` may be one of the runtime's picts.
+fun put(base :: Pict, p, x :: Real, y :: Real) :: Pict:
+  overlay(~horiz: #'left, ~vert: #'top, ~dx: x, ~dy: y, base, as_pict(p))
+
+// A pict scaled to exactly the width it is given, up or down.
+fun fill_width(p :: Pict, w :: Real) :: Pict: p.scale(w / p.width)
+
+fun crop_pict(p :: Pict, ~at: at :~ List, ~size: size :~ List) :: Pict:
+  def [x, y] = at
+  def [w, h] = size
+  p.pad(~left: -x, ~top: -y,
+        ~right: -(p.width - x - w), ~bottom: -(p.height - y - h))
+    .clip()
+
+// Reveal `extra` over `base` as one new slide step: written, unless it brings an
+// arrival of its own.
+fun reveal(base :: Pict, extra :: Pict,
+           ~horiz: horiz :: HorizAlignment = #'left,
+           ~vert: vert :: VertAlignment = #'top,
+           ~dx: dx :: Real = 0,
+           ~dy: dy :: Real = 0) :: Pict:
+  def rest = settled(base)
+  fun over(e :: Pict) :: Pict:
+    overlay(~horiz: horiz, ~vert: vert, ~dx: dx, ~dy: dy, rest, e)
+      .refocus(rest)
+  // How a thing arrives is an animation in the epoch *before* its time box: this
+  // is the epoch the press runs, and at the end of it `extra` is simply there. So
+  // the epoch count is two, not three: the arrival's own last frame is already
+  // `extra` at full.
+  //
+  // `over` of an animated pict is animated, which is all that is needed to put the
+  // appearance in that epoch. An `extra` that animates already -- one built as a
+  // write, or as an animation of its own -- is left to arrive its own way.
+  switch(base, over(as_written(extra)))
+
+// A press per layer. `wire` can connect a new layer to ghosts of the base.
+fun staged(base_canvas, stages, ~wire: wire = fun (p, k): p):
+  def base = wire(as_pict(base_canvas), 0)
+  for values(p = base) (st in stages, k in 1..):
+    def extra:
+      wire(overlay(~horiz: #'left, ~vert: #'top, base.ghost(), as_pict(st)), k)
+    reveal(p, extra)
+// Compatibility spelling: arrivals may write, pop, fade or animate.
+def fade_in = reveal

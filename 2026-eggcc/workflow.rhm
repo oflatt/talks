@@ -3,9 +3,9 @@
 // it: once for a program without effects, and once for one with them.
 
 import:
-  "glide/runtime.rhm" open
-  "slidehelpers.rhm" open
-  "magicmove.rhm" open
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
   "theme.rhm" open
   "term.rhm" open
   pict as pc
@@ -34,7 +34,7 @@ fun stage_card(lines :~ List, ~width: w :: Real, ~height: h :: Real,
     | s: prose_text(s, ~size: 36.0, ~bold: #true)
   def name:
     pc.stack(~sep: 2.0, ~horiz: #'center, & for List (l in lines): line(l))
-  as_pict(make_bubble(~width: w, ~height: h, ~color: talk_blue, ~padding: 24,
+  as_pict(make_bubble(~width: w, ~height: h,
                       (if body | pc.stack(~sep: 18.0, ~horiz: #'center, name, body) | name)))
 
 // A bubble on one of the stages, built the way the graph slides build theirs: aimed
@@ -42,12 +42,8 @@ fun stage_card(lines :~ List, ~width: w :: Real, ~height: h :: Real,
 fun flow_callout(page :: pc.Pict, target :~ List,
                  ~body: body :~ List, ~color: color,
                  ~content: content :: pc.Pict) :: List:
-  def marker = pc.blank(~width: 1.0, ~height: 1.0)
-  def what = as_pict(target[0])
-  def probe:
-    put(put(page.ghost(), marker, body[0], body[1]), what.ghost(), target[1], target[2])
-  [multi_callout(~on: probe, ~place: marker, ~at: [what],
-                 ~color: color, ~padding: 20.0, content),
+  [callout_at(page.ghost(), target[0], ~spot: [target[1], target[2]], ~body: body,
+              ~color: color, ~padding: 20.0, ~content: content),
    0.0, 0.0, band_above]
 
 // -------------------------------------------------------------------------------------
@@ -59,7 +55,7 @@ fun flow_callout(page :: pc.Pict, target :~ List,
 // box on the way, and the arrows between them go along. That slide opens on exactly
 // what this one lands on, so the show cuts.
 fun slide_40():
-  def page = titled(flow_title, ~tag: "Pure workflow title", ~nudge: [0.0, 0.0])
+  def page = titled(flow_title)
   def card_w = 400.0
   def card_h = 160.0
   def rules_h = 340.0
@@ -103,7 +99,7 @@ fun slide_40():
 // middle three, so that the two that come later have their places waiting and nothing
 // that is already up has to move over.
 fun slide_41():
-  def page = titled(flow_title, ~tag: "Effectful workflow title", ~nudge: [0.0, 0.0])
+  def page = titled(flow_title)
   def card_w = 320.0
   def card_h = 160.0
   def rules_h = 340.0

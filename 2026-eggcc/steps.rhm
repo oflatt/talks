@@ -10,11 +10,11 @@
 // what it lands on, so the show cuts between the two.
 
 import:
-  "slidehelpers.rhm" open
+  "slidehelpers/main.rhm" open
   "theme.rhm" open
   "egraph.rhm" open
-  "magicmove.rhm" open
-  "write.rhm".written_shape
+  "slidehelpers/magicmove.rhm" open
+  "slidehelpers/write.rhm".written_shape
   pict as pc
 
 export:
@@ -59,7 +59,7 @@ fun step_edges(upto :: Int) :: List:
   for List (i in 0..upto - 1): [#'step, [#'step, step_keys[i]], [#'step, step_keys[i + 1]]]
 // one arrow from one of them to the next
 fun step_wire(q :: pc.Pict, from, to) :: pc.Pict:
-  arrow(~on: q, from, to, ~line_width: 4, ~gap: 6, ~color: talk_blue)
+  arrow(~on: q, from, to, ~gap: 6, ~color: talk_blue)
 // a wire that draws the arrows between them, and the one that feeds the rules in
 fun steps_wire(layer :: pc.Pict, es :~ List, at :~ Map) :: pc.Pict:
   for values(q :~ pc.Pict = layer) (e :~ List in es):
