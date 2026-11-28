@@ -1,0 +1,220 @@
+#lang rhombus/and_meta
+// The optimizer's workflow as a row of stages, and the two slides that walk through
+// it: once for a program without effects, and once for one with them.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
+  "theme.rhm" open
+  "term.rhm" open
+  pict as pc
+  draw
+  "steps.rhm".corner_frame
+  "steps.rhm".steps_wire
+  "steps.rhm".step_edges
+
+export:
+  slide_40
+  slide_41
+  stage_card
+  flow_gear
+  flow_callout
+
+// -------------------------------------------------------------------------------------
+// A stage of the workflow: a bubble in the deck's own style with the stage's name in
+// it, on one line or two, and for the stage that runs the rules, the gear under the
+// name. One pict rather than a box with a body placed on it, because a stage travels
+// -- to the corner of the next slide, or into the row beside another -- and a thing
+// that travels has to be one thing.
+def flow_gear = make_gear(~size: 190.0, ~teeth: 11)
+// A line is a string, or `[string, colour]` for one set in a colour of its own.
+fun stage_card(lines :~ List, ~width: w :: Real, ~height: h :: Real,
+               ~body: body :: maybe(pc.Pict) = #false) :: pc.Pict:
+  fun line(l) :: pc.Pict:
+    match l
+    | [s :: String, c]: prose_text(s, ~size: 36.0, ~bold: #true, ~color: c)
+    | s: prose_text(s, ~size: 36.0, ~bold: #true)
+  def name:
+    pc.stack(~sep: 2.0, ~horiz: #'center, & for List (l in lines): line(l))
+  as_pict(make_bubble(~width: w, ~height: h,
+                      (if body | pc.stack(~sep: 18.0, ~horiz: #'center, name, body) | name)))
+
+// A bubble on one of the stages, built the way the graph slides build theirs: aimed
+// at the stage's own pict where the frame has it.
+fun flow_callout(page :: pc.Pict, target :~ List,
+                 ~body: body :~ List, ~color: color,
+                 ~content: content :: pc.Pict) :: List:
+  [callout_at(page.ghost(), target[0], ~spot: [target[1], target[2]], ~body: body,
+              ~color: color, ~padding: 20.0, ~content: content),
+   0.0, 0.0, band_above]
+
+// -------------------------------------------------------------------------------------
+// slide_40: the three stages, a press each, and then the three of them going up into
+// the corner the next slide keeps them in.
+//
+// Each card is keyed the way the next slide keys its corner boxes, so the last press
+// carries each card to the place that slide draws it, cross-fading into the smaller
+// box on the way, and the arrows between them go along. That slide opens on exactly
+// what this one lands on, so the show cuts.
+fun slide_40():
+  def page = titled(flow_title)
+  def card_w = 400.0
+  def card_h = 160.0
+  def rules_h = 340.0
+  def mid_y = 520.0
+  def card_gap = 150.0
+  def row_x:
+    def left = (slide_width - (3 * card_w + 2 * card_gap)) / 2
+    for List (i in 0..3): left + i * (card_w + card_gap)
+  fun standing(key, p :: pc.Pict, x :: Real, h :: Real) :: Map:
+    { [#'step, key]: [p, x, mid_y - h / 2, band_above] }
+  def c_program = standing(#'program, stage_card(["Insert Program"], ~width: card_w, ~height: card_h),
+                           row_x[0], card_h)
+  def c_rules = standing(#'rules, stage_card(["Run Rules"], ~width: card_w, ~height: rules_h,
+                                             ~body: flow_gear),
+                         row_x[1], rules_h)
+  def c_extract = standing(#'extract, stage_card(["Extract"], ~width: card_w, ~height: card_h),
+                           row_x[2], card_h)
+  def e_in = (step_edges(3) :~ List)[0]
+  def e_out = (step_edges(3) :~ List)[1]
+  def stages:
+    [Frame(),
+     Frame(~picts: c_program),
+     Frame(~picts: c_program ++ c_rules, ~edges: [e_in]),
+     Frame(~picts: c_program ++ c_rules ++ c_extract, ~edges: [e_in, e_out]),
+     corner_frame]
+  magic_slide(page, stages, ~wire: steps_wire,
+              ~extent_of: fun (i): if i == stages.length() - 1 | 1.5 | 1.0)
+
+// -------------------------------------------------------------------------------------
+// slide_41: the same workflow, once the program has effects.
+//
+// It comes after the whole of the effectful example, and reads it back as a picture.
+// The three stages the first section ended on come up again, and then the row grows
+// at both ends and changes in the middle, a press at a time: the program is put into
+// a dataflow IR first, which is what makes an effect a value; extraction has to be
+// taught which programs it may hand back; the answer is put back into the original
+// IR; the rules are written as if nothing had effects; and extraction is the part
+// that is hard, which is the rest of the talk.
+//
+// Five places in the row are laid out from the start, with the three stages in the
+// middle three, so that the two that come later have their places waiting and nothing
+// that is already up has to move over.
+// `~bridge` adds one press after the bad news: the answer to it. The exam deck goes
+// from this slide straight to the measurements, without the slides that develop
+// the algorithm, so the algorithm is at least named here.
+fun slide_41(~bridge: bridge :: Boolean = #false):
+  def page = titled(flow_title)
+  def card_w = 320.0
+  def card_h = 160.0
+  def rules_h = 340.0
+  def mid_y = 520.0
+  def card_gap = 50.0
+  def slot_x:
+    def left = (slide_width - (5 * card_w + 4 * card_gap)) / 2
+    for List (i in 0..5): left + i * (card_w + card_gap)
+  fun standing(key, p :: pc.Pict, slot :: Int, h :: Real) :: Map:
+    { [#'step, key]: [p, slot_x[slot], mid_y - h / 2, band_above] }
+  fun plain(key, lines :~ List, slot :: Int) :: Map:
+    standing(key, stage_card(lines, ~width: card_w, ~height: card_h), slot, card_h)
+  def c_in = plain(#'in, ["Translate to", "Dataflow IR"], 0)
+  def c_program = plain(#'program, ["Insert Program"], 1)
+  def c_rules = standing(#'rules, stage_card(["Run Rules"], ~width: card_w, ~height: rules_h,
+                                             ~body: flow_gear),
+                         2, rules_h)
+  def c_extract = plain(#'extract, ["Extraction"], 3)
+  // the same stage, once it has been taught about effects: the same key, so the press
+  // that renames it rewords the card where it stands
+  // and the word that is new in it in a colour that stands out from the blue card:
+  // the green the effect-safe walk is drawn in, once there is one
+  def c_safe = plain(#'extract, [["Effect-Safe", effect_safe_green], "Extraction"], 3)
+  def c_out = plain(#'out, ["Translate to", "Original IR"], 4)
+  fun e(from, to) :: List: [#'step, [#'step, from], [#'step, to]]
+  def e_in = e(#'in, #'program)
+  def e_program = e(#'program, #'rules)
+  def e_rules = e(#'rules, #'extract)
+  def e_out = e(#'extract, #'out)
+
+  // what each stage has to say for itself, pointing at the stage it is about
+  fun target(m :~ Map) :: List: m[m.keys()[0]]
+  def threading:
+    { #'threading: flow_callout(page, target(c_in), ~body: [40.0, 236.0],
+                                ~color: talk_green,
+                                ~content: prose_stack(
+                                            [[["Effects modeled by", #'plain]],
+                                             [["threading", #'bold],
+                                              [" functional objects!", #'plain]]])) }
+  def refine:
+    { #'refine: flow_callout(page, target(c_safe), ~body: [1150.0, 700.0],
+                             ~color: talk_green,
+                             ~content: prose_stack(
+                                         [[["Refine the semantics to", #'plain]],
+                                          [["only ", #'plain], ["linear", #'bold],
+                                           [" programs", #'plain]]])) }
+  def algebraic:
+    { #'algebraic: flow_callout(page, target(c_rules), ~body: [740.0, 780.0],
+                                ~color: talk_green,
+                                ~content: prose_stack([[["Algebraic rules", #'bold]],
+                                                       [["over dataflow IR", #'bold]]])) }
+  // And the catch, last, in red: the extraction that has been taught about effects
+  // is an NP-hard problem -- which is what the next section is about, and the backup
+  // slide has the proof.
+  def bad_words:
+    robot_says(#'frown,
+               // and, a size down, where the proof is
+               prose_stack([[["Bottleneck:", #'bold]],
+                            [["NP-Hard Problem!", #'bold]],
+                            [["(see paper)", #'sub]]]),
+               ~sep: 12.0, ~scale: 0.62)
+  def bad_body = [1180.0, 232.0]
+  def bottleneck:
+    { #'bad: flow_callout(page, target(c_safe), ~body: bad_body, ~color: talk_red,
+                          ~content: bad_words) }
+  // The answer, pointing at the problem it answers: its body sits over the red
+  // bubble's, in the room the title used to take.
+  def answer:
+    def words:
+      prose_stack([[["Statewalk DP:", #'bold]],
+                   [["fast when ", #'plain], ["statewalk width", #'bold],
+                    [" is small", #'plain]]])
+    def red_w = bad_words.width + 40.0
+    def red_h = bad_words.height + 40.0
+    def w = words.width + 40.0
+    def h = words.height + 40.0
+    { #'answer: flow_callout(page, [pc.blank(~width: red_w, ~height: red_h),
+                                    bad_body[0], bad_body[1]],
+                             ~body: [bad_body[0] + (red_w - w) / 2, bad_body[1] - 44.0 - h],
+                             ~color: talk_green, ~content: words) }
+
+  def three = c_program ++ c_rules ++ c_extract
+  def four = c_in ++ three
+  def four_safe = c_in ++ c_program ++ c_rules ++ c_safe
+  def five = four_safe ++ c_out
+  magic_slide(
+    page,
+    [// the three stages again, a press each, as the first section had them
+     Frame(),
+     Frame(~picts: c_program),
+     Frame(~picts: c_program ++ c_rules, ~edges: [e_program]),
+     Frame(~picts: three, ~edges: [e_program, e_rules]),
+     // then the program goes through a dataflow IR on its way in, and why
+     Frame(~picts: four, ~edges: [e_in, e_program, e_rules]),
+     Frame(~picts: four ++ threading, ~edges: [e_in, e_program, e_rules]),
+     // the rules are still the rules
+     Frame(~picts: four ++ threading ++ algebraic, ~edges: [e_in, e_program, e_rules]),
+     // extraction is renamed for what it now has to be, and what that means
+     Frame(~picts: four_safe ++ threading ++ algebraic, ~edges: [e_in, e_program, e_rules]),
+     Frame(~picts: four_safe ++ threading ++ algebraic ++ refine,
+           ~edges: [e_in, e_program, e_rules]),
+     // the answer goes back to the IR it came from
+     Frame(~picts: five ++ threading ++ algebraic ++ refine,
+           ~edges: [e_in, e_program, e_rules, e_out]),
+     // and the bad news
+     Frame(~picts: five ++ threading ++ algebraic ++ refine ++ bottleneck,
+           ~edges: [e_in, e_program, e_rules, e_out])]
+      ++ (if bridge
+          | [Frame(~picts: five ++ threading ++ algebraic ++ refine ++ bottleneck ++ answer,
+                   ~edges: [e_in, e_program, e_rules, e_out])]
+          | []),
+    ~wire: steps_wire)

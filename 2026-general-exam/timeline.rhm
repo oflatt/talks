@@ -1,0 +1,102 @@
+#lang rhombus/and_meta
+// The plan from here to the defense, as a line of months with the report's nine
+// milestones on it.
+//
+// The line runs from December 2026 to the end of May 2028. A milestone is a bar
+// over the months it takes and a bubble pointing at the bar, above the line and
+// below it by turns so that neighbours have room. A press brings on one milestone.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
+  "theme.rhm" open
+  "slidehelpers/write.rhm".written_stroke
+  "slidehelpers/write.rhm".faded
+  pict as pc
+  draw
+
+export:
+  slide_timeline
+
+// ------------------------------------------------------------------ the line
+def months = 18
+def axis_x = 110.0
+def axis_w = 1700.0
+def axis_y = 540.0
+def month_w = axis_w / months
+fun month_x(m :: Real) :: Real: axis_x + m * month_w
+def ink = draw.Color(70, 70, 70)
+def faint = draw.Color(130, 130, 130)
+
+// the line itself, with a tick a month and a taller one where a year begins
+def axis:
+  def p = draw.Path()
+  p.move_to([0.0, 40.0])
+  p.line_to([axis_w, 40.0])
+  for (m in 0..months + 1):
+    def tall = m == 1 || m == 13
+    p.move_to([m * month_w, (if tall | 12.0 | 28.0)])
+    p.line_to([m * month_w, (if tall | 68.0 | 52.0)])
+  written_stroke(p, ~width: axis_w, ~height: 80.0,
+                 ~pen: draw.Pen(~color: ink, ~width: 3.0, ~cap: #'round), ~weight: 1.0)
+fun year(s :: String) :: pc.Pict: prose_text(s, ~size: 34.0, ~bold: #true, ~color: ink, ~arrive: #'pop)
+fun month_name(s :: String) :: pc.Pict: prose_text(s, ~size: 24.0, ~color: faint, ~arrive: #'pop)
+// a few months named under the line, enough to read the rest off
+def named_months = [[0, "Dec"], [3, "Mar"], [6, "Jun"], [9, "Sep"], [12, "Dec"], [15, "Mar"]]
+def scale_layer:
+  def with_years:
+    put(put(put(blank_slide, axis, axis_x, axis_y - 40.0),
+            year("2027"), month_x(1.0) + 10.0, axis_y + 58.0),
+        year("2028"), month_x(13.0) + 10.0, axis_y + 58.0)
+  // under the line, in the row between it and the years: the bubbles over the line
+  // point down through the row above it
+  for values(q :~ pc.Pict = with_years) ([m, s] in named_months):
+    def w = month_name(s)
+    put(q, w, month_x(m + 0.5) - w.width / 2, axis_y + 24.0)
+
+// ------------------------------------------------------------------ milestones
+// `[from month, to month, lines, colour]`, months counted from December 2026.
+def milestones:
+  [[0.0, 3.0, ["Cleanup,", "egglog journal paper"], talk_blue],
+   [3.0, 5.0, ["Small-language", "round trip"], talk_blue],
+   [5.0, 7.0, ["Round-trip theorem,", "library"], talk_blue],
+   [7.0, 9.0, ["Compiler", "case study"], talk_blue],
+   [9.0, 11.0, ["Evaluation,", "paper draft"], talk_blue],
+   [11.0, 12.0, ["PLDI 2028", "submission"], talk_red],
+   [12.0, 15.0, ["Revisions,", "thesis chapters"], talk_blue],
+   [15.0, 17.0, ["Full draft,", "committee feedback"], talk_blue],
+   [17.0, 18.0, ["Defense"], talk_green]]
+
+def bar_h = 26.0
+fun span_bar(from :: Real, to :: Real, color :: draw.Color) :: pc.Pict:
+  faded(pc.rectangle(~width: (to - from) * month_w - 6.0, ~height: bar_h, ~rounded: bar_h / 2,
+                     ~fill: color, ~line: #false))
+
+fun milestone(i :: Int, [from :: Real, to :: Real, lines :~ List, color]) :: Map:
+  def bar = span_bar(from, to, color)
+  def bar_x = month_x(from) + 3.0
+  def bar_y = axis_y - bar_h / 2
+  def words:
+    pc.stack(~sep: 4.0, ~horiz: #'center,
+             & for List (s in lines): prose_text(s, ~size: 32.0, ~bold: #true))
+  def body_w = words.width + 40.0
+  def body_h = words.height + 40.0
+  def above = i mod 2 == 0
+  def body_x = math.max(40.0, math.min(slide_width - 40.0 - body_w,
+                                       month_x((from + to) / 2) - body_w / 2))
+  def body_y = if above | axis_y - 150.0 - body_h | axis_y + 150.0
+  { [#'bar, i]: [bar, bar_x, bar_y, band_above],
+    [#'said, i]: [bubble_at(bar, ~spot: [bar_x, bar_y], ~body: [body_x, body_y],
+                            ~color: color, ~padding: 20.0, ~content: words),
+                  0.0, 0.0, band_callout] }
+
+fun slide_timeline():
+  def page = page_canvas()
+  def scale = { #'scale: [scale_layer, 0.0, 0.0] }
+  def opening = [Frame(), Frame(~picts: scale)]
+  def (frames, _):
+    for values(acc :~ List = opening, sofar :~ Map = scale) (m in milestones, i in 0..):
+      def now = sofar ++ milestone(i, m)
+      values(acc ++ [Frame(~picts: now)], now)
+  magic_slide(page, frames)

@@ -1,0 +1,49 @@
+#lang rhombus
+// `make check`: each slide's presses and how long they run, and what the clicker
+// would waste -- a press that changes nothing, its end looking like its start, and
+// a slide that comes to rest on an empty page when the show turns to it.
+//
+// A slide that draws its first thing as it arrives (`drawn_in`) carries that
+// animation in front of epoch 0; it is listed as the slide's arrival, since no
+// press of its own plays it.
+import:
+  file("talk.rhm") open
+  pict as pc
+  draw
+fun as_pict_of(v) :: pc.Pict:
+  if v is_a pc.Pict | v | pc.Pict.from_handle(v)
+def check_scale = 0.2
+fun pixels(p :: pc.Pict):
+  def q = p.scale(check_scale)
+  def bm = draw.Bitmap([math.exact(math.ceiling(q.width)), math.exact(math.ceiling(q.height))])
+  q.draw(bm.make_dc())
+  bm.argb_pixels()
+fun round2(x): math.round(x * 100) / 100
+// How much of a page is not white, under the strip the section header stands in:
+// the header is on every slide of a section and is not what a slide is about.
+def header_rows = math.exact(math.ceiling(60 * check_scale))
+fun ink_under_header(p :: pc.Pict) :: Int:
+  def w = math.exact(math.ceiling(p.width * check_scale))
+  def px = pixels(p)
+  for values(n = 0) (k in (header_rows * w * 4) .. px.length()):
+    if k mod 4 != 0 && px[k] < 231 | n + 1 | n
+def total:
+  for values(n = 0) (mk in all_slides, i in 0..):
+    def p = as_pict_of(mk())
+    def lead = p.epoch_extent(-1)
+    def exts = for List (e in 0..p.duration): round2(p.epoch_extent(e))
+    println("slide " +& (i + 1) +& ": "
+              +& (if lead == 0 | "" | "arrives in " +& round2(lead) +& ", then ")
+              +& exts)
+    when ink_under_header(p.snapshot(0, 0.0)) < 40
+    | println("  EMPTY OPENING: slide " +& (i + 1) +& " comes to rest on an empty page")
+    for (e in 0..p.duration):
+      // a slide may open on a still, which is no press
+      skip_when e == 0 && p.epoch_extent(0) == 0
+      def a = pixels(p.snapshot(e, 0.0))
+      def b = pixels(p.snapshot(e, 1.0))
+      def diff = for values(d = 0) (k in 0..a.length()): if math.abs(a[k] - b[k]) > 24 | d + 1 | d
+      when diff < 40
+      | println("  DEAD PRESS: slide " +& (i + 1) +& " epoch " +& e +& " changes only " +& diff +& " bytes")
+    n + p.duration
+println("total epochs " +& total)

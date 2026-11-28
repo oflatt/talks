@@ -1,0 +1,115 @@
+#lang rhombus/and_meta
+// Where e-graph engines stood in 2025: three of them, what each supports, and what
+// this project adds to the third.
+//
+// Three columns, one engine each. A column is built a line at a time: its name,
+// then each thing it supports, with a bubble under a line where that support has a
+// catch, and the size of its implementation under it at the end. The sizes
+// are lines of Rust under `src/`, tests and benches left out: egg at the snapshot
+// the paper cites, slotted e-graphs at its June 2025 snapshot, and egglog's whole
+// workspace at the end of 2025.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
+  "theme.rhm" open
+  "slidehelpers/write.rhm".popped
+  "slidehelpers/write.rhm".written_stroke
+  pict as pc
+  draw
+
+export:
+  slide_landscape
+  landscape_title
+
+def landscape_title = "E-graph Landscape in 2025"
+
+// ------------------------------------------------------------------ the layout
+def col_x = [80.0, 700.0, 1320.0]
+def col_w = 520.0
+def name_y = 225.0
+def first_y = 345.0
+def line_h = 78.0
+def item_size = 44.0
+def name_size = 58.0
+def project_green = draw.Color(0x1F, 0x7A, 0x1F)
+
+// a column's name, with a rule under it the width of the column
+fun name_of(s :: String) :: pc.Pict:
+  def word = prose_text(s, ~size: name_size, ~bold: #true, ~arrive: #'pop)
+  def rule = draw.Path()
+  rule.move_to([0.0, 0.0])
+  rule.line_to([col_w, 0.0])
+  pc.stack(~sep: 10.0, ~horiz: #'left, word,
+           written_stroke(rule, ~width: col_w, ~height: 4.0,
+                          ~pen: draw.Pen(~color: draw.Color(60, 60, 60), ~width: 3.0)))
+fun item(s :: String, ~color: color = "black", ~bold: bold :: Boolean = #false) :: pc.Pict:
+  prose_text(s, ~size: item_size, ~color: color, ~bold: bold, ~arrive: #'pop)
+
+// A bubble under the line it is about, indented, with its spike going up to that
+// line. `row` is the line's place in the column; the bubble takes the row under it.
+fun note(col :: Int, row :: Real, target :: pc.Pict, lines :~ List,
+         ~color: color) :: List:
+  def x = col_x[col]
+  def y = first_y + row * line_h
+  def content = prose_stack(for List (s in lines): [[s, #'bold]])
+  [bubble_at(target, ~spot: [x, y], ~body: [x + 46.0, y + line_h - 4.0],
+             ~color: color, ~padding: 16.0, ~content: content),
+   0.0, 0.0, band_above]
+
+// How big the engine is. The three stand in one row along the bottom, so that they
+// are read against each other.
+def size_y = 900.0
+fun size_badge(col :: Int, s :: String, ~color: color = talk_blue) :: List:
+  def b = make_bubble(~color: color, ~padding: 18.0,
+                      prose_text(s, ~size: 40.0, ~bold: #true))
+  [b, col_x[col], size_y, band_above]
+
+fun at_row(col :: Int, row :: Real, p :: pc.Pict) :: List:
+  [p, col_x[col], first_y + row * line_h]
+
+fun slide_landscape():
+  def page = titled(landscape_title)
+  // egg
+  def egg_proofs = item("Proof production")
+  def egg:
+    [{ #'egg_name: [name_of("egg"), col_x[0], name_y],
+       #'egg_1: at_row(0, 0.0, item("Analysis")) },
+     { #'egg_2: at_row(0, 1.0, item("Multipatterns (slow)")) },
+     { #'egg_3: at_row(0, 2.0, egg_proofs) },
+     { #'egg_note: note(0, 2.0, egg_proofs,
+                        ["proofs don't support", "multipatterns or analysis"],
+                        ~color: talk_red) },
+     { #'egg_size: size_badge(0, "11k lines of Rust") }]
+  // slotted e-graphs
+  def slot_analysis = item("Analysis")
+  def slot_proofs = item("Proof production")
+  def slotted:
+    [{ #'slot_name: [name_of("Slotted e-graphs"), col_x[1], name_y],
+       #'slot_1: at_row(1, 0.0, slot_analysis) },
+     { #'slot_note_1: note(1, 0.0, slot_analysis, ["does not support binders"],
+                           ~color: talk_red) },
+     { #'slot_2: at_row(1, 2.25, item("Single-pattern rewrites")) },
+     { #'slot_3: at_row(1, 3.25, slot_proofs) },
+     { #'slot_note_3: note(1, 3.25, slot_proofs, ["supports binders"],
+                           ~color: talk_green) },
+     { #'slot_4: at_row(1, 5.5, item("Binders")) },
+     { #'slot_size: size_badge(1, "6k lines of Rust") }]
+  // egglog, and what this project adds to it
+  def egglog:
+    [{ #'log_name: [name_of("egglog"), col_x[2], name_y],
+       #'log_1: at_row(2, 0.0, item("Analysis")) },
+     { #'log_2: at_row(2, 1.0, item("Fast multipatterns")) },
+     { #'log_size: size_badge(2, "40k lines of Rust", ~color: talk_red) },
+     { #'log_ours: at_row(2, 2.6, item("This project:", ~bold: #true)) },
+     { #'log_p: at_row(2, 3.6, item("+ proof production", ~color: project_green, ~bold: #true)) },
+     { #'log_b: at_row(2, 4.6, item("+ binders", ~color: project_green, ~bold: #true)) },
+     { #'log_e: at_row(2, 5.6, item("+ effect-safe extraction", ~color: project_green,
+                                    ~bold: #true)) }]
+  // one press a step, everything before it staying
+  def (frames, _):
+    for values(acc :~ List = [Frame()], sofar :~ Map = {}) (step :~ Map in egg ++ slotted ++ egglog):
+      def now = sofar ++ step
+      values(acc ++ [Frame(~picts: now)], now)
+  magic_slide(page, frames)

@@ -1,0 +1,132 @@
+#lang rhombus/and_meta
+// The paper's notation for egglog programs, set by hand.
+//
+// Every token is a pict of its own, in one of four faces, laid on a shared
+// baseline: so a line writes itself letter by letter when a press brings it on,
+// and a later slide can move its pieces. The faces follow the paper:
+//
+//   run, saturate, union     the sans face, upright      (\mathsf)
+//   Mul, Shl, UF, "a"        the code face               (\mathtt)
+//   t, x                     the notation face, italic   (pattern variables)
+//   2, ( ) { } , ; =         the notation face, upright
+//
+// A program line is written as an ordinary string, and `egg` works out which
+// face each run of characters belongs to.
+
+import:
+  "slidehelpers/main.rhm" open
+  "theme.rhm" open
+  "slidehelpers/write.rhm" open
+  pict as pc
+  draw
+
+export:
+  egg
+  egg_size
+  egg_segs
+  egg_seg_at
+
+// The size a program is set at, in slide pixels.
+def egg_size = 46.0
+
+def keywords = ["run", "saturate", "union", "check", "prove", "subsume", "min", "extract"]
+// The symbols the notation face does not have. Nimbus Sans does, and it is one of
+// the fonts the deck carries, so it is named outright rather than through
+// `prose_font`, which is Helvetica Neue where that is installed.
+def symbol_font = "Nimbus Sans"
+def sans_symbols = "⊤⇒∧≠↦"
+
+fun code_of(c :: Char) :: Int: Char.to_int(c)
+fun is_upper(c :: Char) :: Boolean: code_of(c) >= 65 && code_of(c) <= 90
+fun is_lower(c :: Char) :: Boolean: (code_of(c) >= 97 && code_of(c) <= 122) || code_of(c) == 95
+fun is_digit(c :: Char) :: Boolean: code_of(c) >= 48 && code_of(c) <= 57
+fun is_word(c :: Char) :: Boolean: is_upper(c) || is_lower(c) || is_digit(c)
+fun piece(s :: String, i :: Int, j :: Int) :: String: String.snapshot(s.substring(i, j))
+
+// A line as `[kind, text]` pairs. A word that starts with a capital is a
+// constructor; a lower-case word is a keyword if it is one, and a pattern
+// variable otherwise.
+fun tokens_of(s :: String) :: List:
+  def n = s.length()
+  fun run_end(k :: Int, ok) :: Int:
+    recur go(k = k): if k < n && ok(s[k]) | go(k + 1) | k
+  recur go(i = 0, acc :~ List = []):
+    cond
+    | i >= n: acc
+    | code_of(s[i]) == 32: go(i + 1, acc ++ [[#'space, " "]])
+    | code_of(s[i]) == 34:
+        def close = run_end(i + 1, fun (c :: Char): code_of(c) != 34)
+        def j = math.min(n, close + 1)
+        go(j, acc ++ [[#'str, piece(s, i, j)]])
+    | is_upper(s[i]):
+        def j = run_end(i, is_word)
+        go(j, acc ++ [[#'ctor, piece(s, i, j)]])
+    | is_lower(s[i]):
+        def j = run_end(i, is_word)
+        def w = piece(s, i, j)
+        go(j, acc ++ [[(if keywords.contains(w) | #'kw | #'var), w]])
+    | is_digit(s[i]):
+        def j = run_end(i, is_digit)
+        go(j, acc ++ [[#'num, piece(s, i, j)]])
+    | ~else: go(i + 1, acc ++ [[#'sym, piece(s, i, i + 1)]])
+
+fun face_for(kind, text :: String, size :: Real) :: draw.Font:
+  match kind
+  | #'kw: draw.Font(~in_pixels: #true, ~name: prose_font, ~size: size * 0.93)
+  | #'ctor: draw.Font(~in_pixels: #true, ~name: code_font, ~size: size * 0.9)
+  | #'str: draw.Font(~in_pixels: #true, ~name: code_font, ~size: size * 0.9)
+  | #'var: draw.Font(~in_pixels: #true, ~name: math_font, ~size: size, ~style: #'italic)
+  | #'num: draw.Font(~in_pixels: #true, ~name: math_font, ~size: size)
+  | ~else:
+      if sans_symbols.contains(text)
+      | draw.Font(~in_pixels: #true, ~name: symbol_font, ~size: size * 1.02)
+      | draw.Font(~in_pixels: #true, ~name: math_font, ~size: size)
+
+// A token written at a share of the time a word is given. A line of a program is a
+// couple of dozen tokens, each a word to the writer, and at a word's pace one line
+// takes three seconds.
+def token_pace = 0.36
+fun quick(tok :: pc.Pict) :: pc.Pict:
+  def a = arrival_of(tok)
+  if a
+  | def was :~ Arrival = a
+    arriving(tok, Arrival(was.frame, was.weight * token_pace, ~kind: was.kind, ~lead: was.lead))
+  | tok
+
+// One line of a program, written: its tokens side by side on one baseline.
+fun egg(s :: String, ~size: size :: Real = egg_size, ~color: color = "black") :: pc.Pict:
+  def parts:
+    for List ([kind, text] in tokens_of(s)):
+      if kind == #'space
+      | pc.blank(~width: size * 0.26, ~height: 1.0)
+      | quick(written_text(text, ~font: face_for(kind, text, size), ~color: color))
+  if parts == []
+  | pc.blank()
+  | pc.beside(~vert: #'baseline, & parts)
+
+// A line in named segments: `[[name, string], ...]`, or `[name, string, color]` for
+// one set in a colour of its own. The answer is the segments as
+// `[name, pict, x offset from the line's left]`, in order, every one of them
+// standing on the line's common baseline. A name of `#false` is a segment nobody
+// needs to find.
+fun egg_segs(segs :~ List, ~size: size :: Real = egg_size, ~color: color = "black") :: List:
+  def built:
+    for List (seg :~ List in segs):
+      [seg[0], egg(seg[1], ~size: size, ~color: (if seg.length() > 2 | seg[2] | color))]
+  // set together once, to find where each one's top falls against the line's
+  def whole = pc.beside(~vert: #'baseline, & for List ([_, p] in built): p)
+  def (out, _):
+    for values(acc :~ List = [], dx :~ Real = 0.0) ([name, p :: pc.Pict] in built):
+      def (_, top) = pc.Find.top_left(p).in(whole)
+      values(acc ++ [[name, p, dx, top]], dx + p.width)
+  out
+
+// A named segment of `egg_segs`'s answer, as `[pict, x, y]` for a line whose
+// left end is at `x`, `y`.
+fun egg_seg_at(segs :~ List, name, x :: Real, y :: Real) :: List:
+  def found:
+    for values(hit = #false) (seg :~ List in segs):
+      if !hit && seg[0] == name | seg | hit
+  unless found
+  | error(~who: #'egg_seg_at, "no such segment", error.val(name))
+  [found[1], x + found[2], y + found[3]]

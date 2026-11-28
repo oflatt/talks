@@ -1,0 +1,800 @@
+#lang rhombus/and_meta
+// slide_12: rewriting `(a + 1) - 1` by hand and then as an e-graph -- the slide
+// that says why the space of rewrites is big and why an e-graph can hold it.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
+  "theme.rhm" open
+  "term.rhm" open
+  "codebox.rhm" open
+  "egraph.rhm" open
+  "rules.rhm" open
+  "apply.rhm" open
+  "steps.rhm" open
+  "slidehelpers/write.rhm".already
+  "slidehelpers/write.rhm".manim_smooth
+  "slidehelpers/write.rhm".clamp01
+  "slidehelpers/write.rhm".popped
+  "slidehelpers/write.rhm".written_shape
+  pict as pc
+  draw
+
+export:
+  slide_12
+
+// -------------------------------------------------------------------------------------
+// slide_12: Slide 3 through Slide 8, as one animated pict.
+//
+// These were separate slides, each a copy of the one before plus one more
+// element -- so they collapse into one scene and a press per change. It opens on
+// the bare page the camera on the slide before lands on, and the show cuts to it.
+//
+// The slide adds rather than transforms: the term is written over the graph's
+// place and the graph written under it, rules appear one by one where the term
+// stood and go off to the list on the left once they have fired, and one extraction
+// at the end picks the answer straight out.
+fun slide_12():
+  // A node of the e-graph. Keynote drew each as a rounded box with a text box
+  // inside; building them from one description keeps the seven of them agreeing,
+  // and gives each a pict the `arrow` helper can find and aim at.
+  fun node(label :: String, ~color: color :: String = "000000",
+           ~fill: fill :: String = node_white):
+    graph_node(~width: 100.0, ~height: 100.0, ~adj: "30640",
+               ~line: color, ~line_width: 4.0, ~fill: fill,
+               ~label: node_label(label, ~size: 69.75))
+
+  def n_a = node("a")
+  def n_one = node("1")
+  def n_plus = node("+")
+  def n_minus = node("−")
+  def n_plus_r = node("+", ~color: "0433FF")
+  def n_minus_r = node("−", ~color: "0433FF")
+  def n_zero = node("0", ~color: "FF9300")
+  // The same seven nodes again, filled green: a node extraction picked is that
+  // node with a green background, not a ring laid over it and not a wash, which
+  // would tint the label along with the box. Built once, so that a press can fade
+  // the green one in over the white one and the box turns green where it stands.
+  def plain:
+    { #'a: n_a, #'one: n_one, #'plus: n_plus, #'minus: n_minus,
+      #'plus_r: n_plus_r, #'minus_r: n_minus_r, #'zero: n_zero }
+  // and again in gold, for a node a rule has just matched
+  def gold:
+    { #'a: node("a", ~fill: node_match),
+      #'one: node("1", ~fill: node_match),
+      #'plus: node("+", ~fill: node_match),
+      #'minus: node("−", ~fill: node_match),
+      #'plus_r: node("+", ~color: "0433FF", ~fill: node_match),
+      #'minus_r: node("−", ~color: "0433FF", ~fill: node_match),
+      #'zero: node("0", ~color: "FF9300", ~fill: node_match) }
+  def green:
+    { #'a: node("a", ~fill: node_green),
+      #'one: node("1", ~fill: node_green),
+      #'plus: node("+", ~fill: node_green),
+      #'minus: node("−", ~fill: node_green),
+      #'plus_r: node("+", ~color: "0433FF", ~fill: node_green),
+      #'minus_r: node("−", ~color: "0433FF", ~fill: node_green),
+      #'zero: node("0", ~color: "FF9300", ~fill: node_green) }
+  def nd = 100.0                              // the node size `node` builds
+
+  // Inputs on top, the result underneath, so every edge points the way the data
+  // goes. Keynote had it the other way up, with the root above its operands.
+  def row_in = 485.051
+  def row_mid = 676.242
+  def row_out = 867.432
+  // the data-flow arrow, just left of the graph: eighty clear of the left column
+  // of nodes, so it reads as a margin note on the graph and not as a thing between
+  // the graph and the list
+  def flow_x = 675.0
+
+  // The same title the picture before this one carries, written by the same helper:
+  // the press that leaves that picture puts the term and the rules where this slide
+  // draws them, and a title set even slightly differently is the one thing on the
+  // slide that would move.
+  def base_canvas = titled(flow_title)
+
+  // The rules, each under a key of its own rather than all three in one picture:
+  // a rule that comes over to what it matched is that key drawn somewhere else, and
+  // a press moves it.
+  def rule_of = { #'rule1: rule_assoc, #'rule2: rule_zero, #'rule3: rule_ident }
+  def rule_home:
+    { #'rule1: rules_line_1_at, #'rule2: rules_line_2_at, #'rule3: rules_line_3_at }
+
+  // Where the seven of them sit. Inputs on top, the result underneath, so every
+  // edge points the way the data goes -- and a node's operands in order from left
+  // to right, since an e-node's children are ordered: `a + 1` is `a` then `1`, and
+  // `(a + 1) − 1` is the sum then the `1`. So `a` stands left of `1`, `+` left of
+  // `1`, and after the rewrite `a` left of `−`(rewritten), whose two operands are
+  // the one `1`.
+  //
+  // The rest is what the edges and the classes need. `a` stands straight above
+  // `+_r`, because the class the third rule makes is drawn as a column up that
+  // lane, and `+` stands clear to the right of that lane so the column does not
+  // run behind it. `−` sits under `1`, which it reads straight up, and well right
+  // of `+_r`: the long edge from `+_r` up to `−`(rewritten) has to pass over the
+  // bottom row somewhere, and there it passes forty-five clear above `−` instead
+  // of through it. `−`(rewritten) is far enough right of `1` that its pair of
+  // arrows up to it, spread 18 either side of the middle, come out a clear 20
+  // apart rather than stacked on a near-vertical run.
+  //
+  // And the whole is placed so that the four nodes the term becomes -- `a` to `1`
+  // -- are centred on the slide, which is where the term is written before it
+  // becomes them; the two rules' nodes then grow the graph out to the right, into
+  // the room under the three steps.
+  def spot:
+    { #'a: [755.0, row_in], #'one: [1065.0, row_in],
+      #'plus: [915.0, row_mid], #'minus_r: [1275.0, row_mid],
+      #'zero: [1425.0, row_mid],
+      #'plus_r: [755.0, row_out], #'minus: [1065.0, row_out] }
+  fun middle(key) :: List:
+    [(spot[key] :~ List)[0] + nd / 2, (spot[key] :~ List)[1] + nd / 2]
+  fun spots_of(keys :~ List, picks :~ List, ~gold: matched :~ List = []) :: Map:
+    for values(m :~ Map = {}) (k in keys):
+      def pict:
+        cond
+        | matched.contains(k): gold[k]
+        | picks.contains(k): green[k]
+        | ~else: plain[k]
+      m ++ { k: [pict, & spot[k]] }
+  def keys_term = [#'a, #'one, #'plus, #'minus]
+  def keys_rewrite = keys_term ++ [#'plus_r, #'minus_r]
+  def keys_all = keys_rewrite ++ [#'zero]
+
+  // Two colours, not one: the green belongs to the third rule -- it is the colour
+  // that rule is written in, so its dashed equivalence is drawn in it too -- and a
+  // picked node needs to be something else, or the mark on a node and the rule
+  // that changes which node gets marked read as the same thing.
+  def rule_green = draw.Color(79, 143, 0)
+
+
+  // The edges, by kind. A solid arrow is an operand feeding an operator, and they
+  // all point from the operator up to what it is built from: the arrowheads say
+  // which term contains which, not which way the values go. A dashed line with no
+  // head is an e-class -- those two nodes are the same value, not a flow between
+  // them. Blue is what the blue rule put there.
+  //
+  // The long diagonals thread the gap between the two middle nodes, which is why
+  // the columns sit where they do.
+  // A blue arrow slid sideways, at right angles to itself, by `shift`: what one
+  // line of a pair is, and what an arrow that has stepped aside for a class line
+  // is. Border to border along the line between the two middles and then across,
+  // so wherever the two nodes stand -- one under a rule, high and to the right of
+  // the other; or in its row, off to the right -- the line runs from the one to
+  // the other and the spread is across it, rather than pinned to sides chosen for
+  // where the nodes end up.
+  fun blue_shifted(q, from, to, shift :: Real, ~bend: bend :: Real = 0.0):
+    arrow(~on: q, from, to, ~color: keynote_blue, ~shift: shift,
+          ~bend: bend)
+  // The two lines of a pair leave and arrive a little apart and bow away from each
+  // other, so they read as two edges rather than one drawn twice: the offset says
+  // which is which at the ends, the bow in between.
+  def pair_offsets = [-9.0, 9.0]
+  def pair_bend = 0.28
+  // how far the arrow from the sum to `a` stands aside once the class line runs
+  // down their lane: 24 and not 40, since a node is 100 wide with its corners
+  // rounded by 30, and an end further out lands where the box has no edge
+  def aside_shift = -24.0
+  fun wire(layer :: pc.Pict, es :~ List, at :~ Map) :: pc.Pict:
+    fun eq(q, x, y, col):
+      arrow(~on: q, x, y, ~style: #'line, ~line_style: #'short_dash,
+            ~color: col, ~gap: 0)
+    // one edge becoming another, `e[3]` of the way: the arrow from the sum to `a`
+    // stepping aside for the class line -- the same arrow, slid over
+    fun morph(q, e :~ List):
+      def gone :~ List = e[1]
+      def new :~ List = e[2]
+      blue_shifted(q, at[new[1]], at[new[2]], gone[3] + (new[3] - gone[3]) * smooth(e[3]))
+    fun edge(q, e :~ List):
+      // `at` is this frame's own nodes, which is what the layer has ghosts of
+      def from = at[e[1]]
+      def to = at[e[2]]
+      match e[0]
+      | #'op: arrow(~on: q, from, to)
+      | #'op_blue: blue_shifted(q, from, to, 0.0)
+      // `1 − 1` takes the same node for both of its operands, so it needs two
+      // arrows: one arrow would say the operator takes one thing. Each is a spec
+      // of its own -- `[#'op_half, from, to, offset]` -- so that the pair exists
+      // from the press that brings the node on. They run side by side, `offset`
+      // either side of the line between the two middles.
+      | #'op_half: blue_shifted(q, from, to, e[3], ~bend: (if e[3] > 0 | pair_bend | 0.0 - pair_bend))
+      // `+_r` reads `a`, and once the third rule fires `a` is also in `+_r`'s class:
+      // this operand arrow and the line that says those two are equal join the same
+      // two boxes, one directly above the other, and would run down the same lane.
+      // The arrow is the one that steps aside -- the equality is drawn along the
+      // middle of the class region it belongs to and cannot leave it -- and it does
+      // so by sliding over, as one arrow: it is `[#'op_shift, from, to, 0]` from
+      // the press that brings it on, and the press that fires the rule changes the
+      // 0, which the press draws as the one arrow moving.
+      | #'op_shift: blue_shifted(q, from, to, e[3])
+      // the pointers are drawn by the layer under the rule, not this one
+      | #'point: q
+      // the arrows between the three steps
+      | #'step: step_wire(q, from, to)
+      | #'eq_blue: eq(q, from, to, keynote_blue)
+      | #'eq_orange: eq(q, from, to, draw.Color(255, 147, 0))
+    for values(q :~ pc.Pict = layer) (e :~ List in es):
+      // not an edge: how far the class the third rule makes has grown, which the
+      // press draws for itself. Skipped before the lookups below, which would read
+      // a number as a key.
+      skip_when e[0] == #'grow
+      if e[0] == #'morph | morph(q, e) | edge(q, e)
+
+  def es_plus: [[#'op, #'plus, #'a], [#'op, #'plus, #'one]]
+  def es_minus: [[#'op, #'minus, #'plus], [#'op, #'minus, #'one]]
+  def es_term = es_plus ++ es_minus
+  // the dashed line a rule concluded, once it has fired
+  fun eq_of(key) :: Map: rule_arrow(key, ~as_line: #true)
+
+  // The data-flow arrow, left of the graph, on a layer of its own: it arrives with
+  // the term and stays put, so no press has anything to do to it. It sits out at
+  // 620 rather than just off the graph's edge to leave the lane at 706 free: that
+  // is where the extraction pointer walks down, and the two of them side by side is
+  // the point -- extraction reads the classes the way the data flows.
+  //
+  // The line is drawn on a lane just wide enough for it, so that `write` can see
+  // its ink, and the words are beside it as a pict of their own: `write` draws the
+  // line first, from the top with the head at the nib -- the way the graph's own
+  // edges arrive -- and pops the words in after it.
+  def flow_over:
+    def top = blank(1.0, 1.0)
+    def bot = blank(1.0, 1.0)
+    def y0 = row_in + 14.0
+    def y1 = row_out + 86.0
+    def lane_pad = 20.0
+    def lane:
+      put(put(pc.blank(~width: 2 * lane_pad, ~height: y1 - y0 + 2 * lane_pad),
+              top, lane_pad, lane_pad),
+          bot, lane_pad, y1 - y0 + lane_pad)
+    def line = drawn_arrow(~on: lane, top, bot,
+                           ~gap: 0, ~color: draw.Color(150, 150, 150))
+    def word = prose_text("data flow", ~color: draw.Color(0x78, 0x78, 0x78), ~arrive: #'pop)
+    // the words sit left of the line, centred on its middle, far enough over to
+    // clear it
+    def word_cx = flow_x - 120.0
+    def word_cy = (y0 + y1) / 2
+    def left = word_cx - word.width / 2
+    def layer_top = y0 - lane_pad
+    def layer:
+      put(put(pc.blank(~width: flow_x + lane_pad - left, ~height: y1 - y0 + 2 * lane_pad),
+              line, flow_x - lane_pad - left, 0.0),
+          word, 0.0, word_cy - word.height / 2 - layer_top)
+    { #'flow: [layer, left, layer_top, band_above] }
+
+  // Where a rule stands while it fires, and where the term stands as it goes in:
+  // over the graph, centred on it, level with the term's place in the column, so
+  // that the term's move to the column is a slide straight left and a rule's nodes
+  // hang under it with room before the row of leaves. Each goes off to the list on
+  // the left afterwards, so the next finds the place free.
+  def stage_y = 232.0
+  // centred over the four nodes the term becomes -- which, by the layout above, is
+  // the middle of the slide
+  def graph_cx:
+    def xs = for List (k in keys_term): (spot[k] :~ List)[0]
+    def left = for values(m :~ Real = xs[0]) (x in xs): math.min(m, x)
+    def right = for values(m :~ Real = xs[0]) (x in xs): math.max(m, x)
+    (left + right + nd) / 2
+  fun stage_at(p :: pc.Pict) :: List: [graph_cx - p.width / 2, stage_y]
+  // The rule at the size it is written at in the list, wherever it stands, and the
+  // very same pict: a key drawn with the same pict in both frames is moved and
+  // nothing else, while two drawings of it cross-fade, which reads as the words
+  // smearing on the way over.
+  fun rule_box(key, ~staged: staged :: Boolean) :: List:
+    def rule :~ Map = rule_of[key]
+    def pict :~ pc.Pict = rule[#'pict]
+    [pict, 1.0, & (if staged | stage_at(pict) | rule_home[key])]
+  fun rule_over(key, ~staged: staged :: Boolean = #false) :: Map:
+    def [pict, _, x, y] = rule_box(key, ~staged: staged)
+    { key: [pict, x, y, band_rule] }
+
+  // The term where the slide keeps it, and the rules that have been and gone: the
+  // furniture of the left column. Each is under its own key wherever it stands, so
+  // the press that sends it there is a move.
+  def term_home = { #'term: [input_line, term_x, term_y, band_nodes] }
+  fun rules_home(keys :~ List) :: Map:
+    for values(m :~ Map = {}) (k in keys): m ++ rule_over(k)
+
+  // What each rule concludes, as the dashed line that says it: the two nodes it
+  // makes equal, and -- for the third rule, whose two classes become one -- the very
+  // curve the region round them is drawn along, so the line and the wash agree from
+  // end to end by construction.
+  fun rule_eq_line(key) :: List:
+    def color = (rule_of[key] :~ Map)[#'color]
+    fun straight(a, b) :: List:
+      def p = border_toward(a, b)
+      def q = border_toward(b, a)
+      eq_line(p, p, q, q, ~dash: color)
+    match key
+    | #'rule1: straight(#'minus, #'plus_r)
+    | #'rule2: straight(#'minus_r, #'zero)
+    // Between the sum the rule matched and the `a` it concluded is the same as it,
+    // which is what the rule says. Not between `−` and `a`: that those two are one
+    // class as well is the *first* rule's doing, carried across by the class the sum
+    // was already in.
+    | ~else: straight(#'plus_r, #'a)
+  // where a line between two nodes leaves the first of them
+  fun border_toward(from, to) :: List:
+    def [fx, fy] = middle(from)
+    def [tx, ty] = middle(to)
+    def dx = tx - fx
+    def dy = ty - fy
+    def far = 1.0e9
+    def t:
+      math.min(if math.abs(dx) > 1.0e-9 | (nd / 2) / math.abs(dx) | far,
+               if math.abs(dy) > 1.0e-9 | (nd / 2) / math.abs(dy) | far)
+    [fx + dx * t, fy + dy * t]
+
+  // The `→` of a rule, keyed by the equality it becomes. `~as_line` is the far end
+  // of that: the dashed line, where it belongs in the picture. The glyph is padded
+  // out to the line's own size so the two share a top left corner, which is what
+  // puts the words in the middle of the line they turn into rather than at its end.
+  //
+  // The copy lies exactly over the `→` the rule itself draws, so it is marked as
+  // already there: written, it would trace a glyph the room can see. `~ghost` puts
+  // an invisible copy in its place, for the frame before the rule comes over -- the
+  // key then exists on both sides of that press and travels with the rule, instead
+  // of appearing at the far end before the rule has arrived.
+  fun rule_arrow(key, ~as_line: as_line :: Boolean = #false,
+                 ~staged: staged :: Boolean = #true,
+                 ~ghost: ghost :: Boolean = #false) :: Map:
+    def rule :~ Map = rule_of[key]
+    def line :~ List = rule_eq_line(key)
+    def [line_pict, lx, ly] = line
+    cond
+    | as_line: { [#'same, key]: [line_pict, lx, ly, band_wires] }
+    | ~else:
+        def [_, factor, x, y] = rule_box(key, ~staged: staged)
+        def [glyph, dx] = rule[#'arrow]
+        def small = (glyph :~ pc.Pict).scale(factor)
+        def whole :~ pc.Pict = rule[#'pict]
+        def dy = whole.height - (glyph :~ pc.Pict).height
+        def padded:
+          pc.overlay(pc.blank(~width: (line_pict :~ pc.Pict).width,
+                              ~height: (line_pict :~ pc.Pict).height),
+                     small)
+        { [#'same, key]: [(if ghost | padded.ghost() | already(padded)),
+                          x + factor * dx - (padded.width - small.width) / 2,
+                          y + factor * dy - (padded.height - small.height) / 2,
+                          band_wires] }
+
+  // The right-hand side of a rule, as the term it stands for: a node per piece, and
+  // the arrows between them. A piece that names a variable is drawn as the node that
+  // variable matched, in gold; a piece the rule adds is drawn as the node it becomes.
+  //
+  // `~home` puts each of them where it belongs in the graph instead of under the
+  // rule -- the added ones at their own places, and each gold one on top of the node
+  // it matched. So the press between the two is the whole right-hand side moving
+  // into the picture at once, arrows and all, with the gold boxes landing on the
+  // nodes they stand for. Two variables that matched one node land either side of
+  // its middle, which is where the pair of arrows the graph draws for them arrives.
+  def rule_term_drop = 22.0
+  fun rule_term(key, ~home: home :: Boolean = #false) :: Map:
+    def rule :~ Map = rule_of[key]
+    def adds :~ List = rule[#'adds]
+    def [_, factor, x, y] = rule_box(key, ~staged: #true)
+    def [segs, dx0] = rule[#'rhs]
+    def line :~ pc.Pict = rule[#'pict]
+    // The pieces of that side the rule *adds*. Its variables are not among them: a
+    // variable stands for a node that is already in the picture, and a second copy
+    // of that node laid over it is a lie about what the rule builds. The arrows
+    // reach down to the real one instead -- see `rule_term_edges`.
+    for values(m :~ Map = {}) ([name, piece, dx] in segs_pieces(segs)):
+      skip_when !adds.contains(name)
+      def small = (piece :~ pc.Pict).scale(factor)
+      def dy = line.height - (piece :~ pc.Pict).height
+      def node :~ pc.Pict = as_pict(plain[name])
+      // the size of the word it grows out of, not of the node it becomes: a node
+      // dropped into the rule at full size is bigger than the line it is written in
+      def shrunk = node.scale(small.height / node.height)
+      def spot:
+        if home
+        | spot_of(name)
+        // Under the word it stands for, at the word's size, in the row just below
+        // the rule: which piece of the rule each box is, without covering the rule.
+        | [x + factor * (dx0 + dx) - (shrunk.width - small.width) / 2,
+           y + factor * line.height + rule_term_drop]
+      m ++ { name: [(if home | plain[name] | shrunk), & spot, band_flight] }
+
+  // The arrows of that term. An operand the rule adds is one of its own boxes; an
+  // operand that is a variable is the node that variable matched, where it already
+  // stands -- so the arrow is drawn to the graph from the first press, and the press
+  // that sends the term home moves only the end that is moving.
+  //
+  // Two operands that are one node -- `1 − 1` -- are the pair of lines the graph
+  // draws for them, one spec per line, from the first press: drawn as two edges to
+  // the one node they would lie on top of each other and read as one, and the
+  // pair would turn up later, when the graph's own edges took over.
+  fun rule_term_edges(key) :: List:
+    def rule :~ Map = rule_of[key]
+    def adds :~ List = rule[#'adds]
+    def binds :~ Map = rule[#'binds]
+    fun node(name): if adds.contains(name) | name | binds[name]
+    List.append(
+      & for List ([parent, kids] in rule[#'builds] :~ List):
+          def from = node(parent)
+          def targets = for List (kid in kids :~ List): node(kid)
+          List.append(
+            & for List (kid in kids :~ List, i in 0..):
+                def to = node(kid)
+                def twins = for List (t in targets): keep_when t == to; t
+                if twins.length() > 1
+                | // its place among the operands that share the node picks its line
+                  def rank = (for List (k in (kids :~ List).take(i)): keep_when node(k) == to; k).length()
+                  [[#'op_half, from, to, pair_offsets[rank]]]
+                | [[#'op_shift, from, to, 0.0]]))
+  // The operand arrows of the graph once the first rule has fired *are* that rule's
+  // term's, so that nothing is redrawn when the graph's own edges take over from the
+  // rule's. The equalities are not here: each one is the dashed line a rule's `→`
+  // turned into, laid by `eq_of` as a pict of its own.
+  def es_rewrite = rule_term_edges(#'rule1)
+  def es_graph = es_term ++ es_rewrite
+  // Once the third rule has fired, `a` is in the sum's class and the dashed line
+  // that says so runs down the lane between the two -- the lane the operand arrow
+  // from the sum to `a` runs down. So on that press the arrow steps aside
+  // (`#'op_shift`), and not before: until then it is an arrow like the others.
+  fun es_graph_when(merged :: Boolean) :: List:
+    if merged
+    | for List (e :~ List in es_graph):
+        if e[0] == #'op_shift && e[1] == #'plus_r && e[2] == #'a
+        | [#'op_shift, #'plus_r, #'a, aside_shift]
+        | e
+    | es_graph
+
+  // A class, drawn as the region round the nodes it holds -- the box its members
+  // span, grown a little. The two classes with two members each have both of them
+  // side by side in a row, which is what lets a rectangle say it. Each is built
+  // once: the three the merge leaves alone are then the same layer before and
+  // after it, and a press has only the two it changes to draw.
+  fun region(x :: Real, y :: Real, w :: Real, h :: Real,
+             ~fill: fill = eclass_grey) :: List:
+    [pc.rectangle(~width: w + 2 * eclass_pad, ~height: h + 2 * eclass_pad,
+                  ~fill: fill, ~line: #false, ~rounded: -0.35),
+     x - eclass_pad, y - eclass_pad, band_below]
+  fun spot_of(key) :: List: spot[key] :~ List
+  // the box round two members of a class, whichever order they are named in
+  fun region_of(from, to, ~fill: fill = eclass_grey) :: List:
+    def [fx, fy] = spot[from] :~ List
+    def [tx, ty] = spot[to] :~ List
+    def x0 = math.min(fx, tx)
+    def y0 = math.min(fy, ty)
+    region(x0, y0, math.max(fx, tx) + nd - x0, math.max(fy, ty) + nd - y0, ~fill: fill)
+  def r_one = region_of(#'one, #'one)
+  def r_plus = region_of(#'plus, #'plus)
+  def r_row = region_of(#'minus_r, #'zero)
+  def r_a = region_of(#'a, #'a)
+  def r_out = region_of(#'minus, #'plus_r)
+  // The class the third rule makes: `a`, and the two roots that are now equal to
+  // it. The two classes it is made of keep the rectangles they already had, and a
+  // tube drawn along the very line that says they are equal joins them -- so the
+  // region and the dashed line agree from end to end by construction, instead of
+  // being two shapes that have to be lined up by hand.
+  //
+  // It is drawn the way the extractable sets on the algorithm slide are: one flat
+  // colour, faded once at the end, so that the pieces it is made of do not show
+  // where they overlap. The pieces are a lobe on each of the three nodes and a neck
+  // running from one to the next, both stroked with a round cap and a round join --
+  // so the blob has no corner anywhere, and the turn under `+_r` is a curve rather
+  // than the square elbow a projecting cap left there.
+  // The class the third rule makes, drawn by the press rather than by either frame:
+  // what has to happen when it fires is that the class the sum was already in
+  // *grows* to take in the `a`, and a second shape that arrives can only dissolve
+  // over the first. `u` is how far it has grown -- 0 is the class as it was, which
+  // is the band along the bottom row, and 1 is that band carried up `a`'s column.
+  //
+  // The corner the band turns at is the sum's own middle, so at `u = 0` the curve is
+  // the straight run the old region was and nothing has to be special-cased.
+  //
+  // It is drawn as the two regions it is made of, in the shape every other class on
+  // the slide has: the band along the bottom row that the class already was, and a
+  // column up `a`'s lane from the sum to the `a`, grown as far as `u` says. Both in
+  // one flat colour faded once, so where they overlap under the sum is no darker.
+  // `u` is also how much of it there is: at 0 there is none, which is what the
+  // press that leaves the graph behind ends on.
+  fun merged_layer(u :: Real) :: pc.Pict:
+    def [mx, my] = spot_of(#'minus)
+    def [px, py] = spot_of(#'plus_r)
+    def [ax, ay] = spot_of(#'a)
+    def pad = eclass_pad
+    def top = (py :~ Real) + ((ay :~ Real) - (py :~ Real)) * u
+    // the band along the bottom row, from whichever of the two is left to the other
+    def left = math.min(mx :~ Real, px :~ Real)
+    def right = math.max(mx :~ Real, px :~ Real)
+    def row = [left - pad, (my :~ Real) - pad, right + nd + pad - (left - pad), nd + 2 * pad]
+    def col = [(ax :~ Real) - pad, top - pad, nd + 2 * pad,
+               (py :~ Real) + nd + pad - (top - pad)]
+    def flat:
+      pc.dc(fun (target :: draw.DC, dx, dy):
+              target.save()
+              target.brush := draw.Brush(~color: eclass_solid)
+              target.pen := draw.Pen.none
+              for (r :~ List in [row, col]):
+                def [x, y, w, h] = r
+                def p = draw.Path()
+                p.rounded_rectangle([dx + x, dy + y, w, h], 0.35 * math.min(w, h))
+                target.path(p)
+              target.restore(),
+            ~width: slide_width, ~height: slide_height)
+    flat.alpha(eclass_alpha * u, ~composite: #true)
+  // how far grown each frame says it is, and the layer between two of them
+  fun merged_marks(u :: Real) :: List: [[#'grow, u]]
+  fun grow_of(f :: Frame) :: Real:
+    for values(u :~ Real = 0.0) (e :~ List in f.edges):
+      if e[0] == #'grow | (e[1] :~ Real) | u
+  fun any_grow(f :: Frame) :: Boolean:
+    for values(any = #false) (e :~ List in f.edges): any || e[0] == #'grow
+  fun merged_stage(layer :: pc.Pict, a :: Frame, b :: Frame, t :: Real) :: pc.Pict:
+    cond
+    | !any_grow(a) && !any_grow(b): layer
+    | ~else:
+        def ua = grow_of(a)
+        def ub = grow_of(b)
+        put(layer, merged_layer(ua + (ub - ua) * t), 0.0, 0.0)
+
+  // The three classes the merge leaves alone; the one it makes is the grown layer
+  // above, which the press draws rather than the frame.
+  def merged_under:
+    { #'r_one: r_one, #'r_plus: r_plus, #'r_row: r_row }
+
+  // The bubble extraction speaks through: it names the job while the walk runs, and
+  // it points at the *class* the answer is to come out of, not at a node in it.
+  // That is what extraction is asked for: a term out of a class, with which of its
+  // nodes to use still to be decided. So the class the root sits in is the target,
+  // which is the bottom row until the last rule fires and the blob after it.
+  //
+  // The bottom row is that class in both states: once the rule fires the blob's
+  // lower lobe covers the same ground, so the spike lands on the grey either way
+  // and the bubble does not have to jump when the classes merge. The blob's own
+  // bounding box is no use for aiming -- it is a thin snake in a tall box, and a
+  // spike stopping at that box lands in empty space beside another class.
+  //
+  // It is built once, as a layer of its own, and the same layer is handed to every
+  // press that shows it -- a bubble rebuilt per press is a new pict each time and
+  // would blink. What it points at is a laundered ghost of the region, placed where
+  // the region goes: the callout needs something to aim at, and a second copy of
+  // the region itself would be a second thing to find.
+  def task_over:
+    // two short lines: what is left of the slide right of the bottom row's class is
+    // 400 wide, and the sentence on one line runs off it
+    // the outline draws and the words pop in after it, which is snappier than
+    // writing a sentence out for a job the room already knows the name of
+    def content:
+      popped(prose_stack([[["extract", #'bold], [" a", #'plain]],
+                          [["resulting term", #'plain]]]))
+    { #'task: [bubble_at(r_out[0], ~spot: [r_out[1], r_out[2]],
+                         // right of the bottom row's class, level with it
+                         ~body: [1300.0, 860.0],
+                         ~content: content),
+               0.0, 0.0, band_above] }
+
+
+  // The graph being built: the rules, the term, the rewrite of it, and the 0 the
+  // second rule makes. Each press brings its nodes and their edges and leaves
+  // everything already on the slide exactly as it was.
+  // A frame of the finished graph: the third rule over it, and what extraction does
+  // with it. `~third` is where that rule stands -- `#false` for not yet, `#'stage`
+  // over the graph, `#'home` in the list -- `~eq3` whether its `→` has become the
+  // dashed line, and `~grouped` whether the classes are drawn: the regions are
+  // extraction's view of the graph, and they come on a press of their own.
+  fun frame(~picks: picks :: List = [], ~task: task = #false,
+            ~third: third = #false, ~eq3: eq3 :: Boolean = #false,
+            ~grouped: grouped :: Boolean = #false) :: Frame:
+    def third_picts:
+      match third
+      // The `→` is a pict of its own from the start, since it becomes the dashed line
+      // later: keyed by the equality it becomes, so the press that fires the rule
+      // moves it into place rather than fading a line in.
+      | #'stage: rule_over(#'rule3, ~staged: #true) ++ (if eq3 | {} | rule_arrow(#'rule3))
+      | #'home: rules_home([#'rule3])
+      | ~else: {}
+    Frame(~picts: spots_of(keys_all, picks)
+                    ++ (if grouped | merged_under | {})
+                    // Every equality on the slide is the dashed line one rule's `→`
+                    // turned into, and none of them stops being true. The third rule
+                    // adds one to the class; it does not replace the one the first
+                    // rule put there, which is still what says `−` and the sum are
+                    // the same value.
+                    ++ eq_of(#'rule1) ++ eq_of(#'rule2)
+                    ++ (if eq3 | eq_of(#'rule3) | {})
+                    ++ term_home ++ flow_over ++ rules_home([#'rule1, #'rule2])
+                    ++ third_picts
+                    ++ (if task | task_over | {}),
+          // the arrow from the sum to `a` steps aside the moment the equality runs
+          // down its lane
+          ~edges: es_graph_when(eq3) ++ (if grouped | merged_marks(1.0) | []))
+  // extraction's frames: every rule has fired, the classes are drawn, the job is named
+  fun walking(~picks: picks :: List = []) :: Frame:
+    frame(~task: #true, ~picks: picks, ~third: #'home, ~eq3: #true, ~grouped: #true)
+
+  // The slide opens on the three steps in the middle of the page, which is where the
+  // camera on the slide before left them; they go up into the corner, the first of
+  // them lit, and then the term is written over the place the graph is about to take.
+  def term_stage = { #'term: [input_line, & stage_at(input_line), band_nodes] }
+  // The term's own characters, one per node it becomes, keyed by that node: a copy
+  // of each laid exactly over the glyph it copies, in a box the node's size with the
+  // glyph in its middle, so that the press that sends it into the graph keeps the
+  // character and the node it turns into centred on one another. Each is marked as
+  // already there -- it lies over ink the room can see, and writing it would trace a
+  // letter twice -- and comes on at the end of the press that writes the term.
+  def term_glyph_of = { #'a: 1, #'plus: 3, #'one: 5, #'minus: 8 }
+  fun term_chars() :: Map:
+    def [sx, sy] = stage_at(input_line)
+    for values(m :~ Map = {}) (k in keys_term):
+      def i = term_glyph_of[k]
+      def glyph :~ pc.Pict = term_glyphs[i]
+      def holder = pc.overlay(pc.blank(~width: nd, ~height: nd), glyph)
+      m ++ { k: [already(holder),
+                 sx + term_offs[i] + glyph.width / 2 - nd / 2,
+                 sy + glyph.height / 2 - nd / 2,
+                 band_flight] }
+  def opening:
+    [// the three steps in the corner, where the slide before this carried them
+     corner_frame,
+     Frame(~picts: steps_at(~lit: #'program), ~edges: step_edges(3)),
+     Frame(~picts: steps_at(~lit: #'program) ++ term_stage ++ term_chars(), ~edges: step_edges(3))]
+  // Putting the term in, one thing at a time: its characters fly down out of it into
+  // the graph, each becoming the node it stands for, and the arrows between them are
+  // drawn as they land -- the operands in a row, and the operators in a row below
+  // them, so that every arrow runs up to what it reads and none runs through a node;
+  // the data-flow arrow is drawn beside where they landed; and the term slides left
+  // to the column.
+  def inserting:
+    [Frame(~picts: term_stage ++ spots_of(keys_term, []), ~edges: es_term),
+     Frame(~picts: term_stage ++ flow_over ++ spots_of(keys_term, []), ~edges: es_term),
+     Frame(~picts: term_home ++ flow_over ++ spots_of(keys_term, []), ~edges: es_term)]
+
+  // ------------------------------------------------------ and then the rewrites
+  // Applying a rule is one thing at a time, and each gets a press: the rule appears
+  // over the graph, where the term stood; the operators its right-hand side adds
+  // appear as nodes under it, each already reading what it is built from -- the
+  // arrows reach down into the graph for the operands that are there; those nodes
+  // go down into the graph, the arrows following; the `→` becomes the dashed line
+  // that says the two sides are one value; and the rule goes off to the list.
+  // Nothing is matched on screen: what a rule matched is what its new nodes are
+  // wired to.
+  fun staged_1(~keys: keys :~ List = keys_term, ~arrow: arrow_up :: Boolean = #true) :: Map:
+    spots_of(keys, []) ++ term_home ++ flow_over
+      ++ rule_over(#'rule1, ~staged: #true) ++ (if arrow_up | rule_arrow(#'rule1) | eq_of(#'rule1))
+  fun staged_2(~keys: keys :~ List = keys_rewrite, ~arrow: arrow_up :: Boolean = #true) :: Map:
+    spots_of(keys, []) ++ term_home ++ flow_over ++ rules_home([#'rule1]) ++ eq_of(#'rule1)
+      ++ rule_over(#'rule2, ~staged: #true) ++ (if arrow_up | rule_arrow(#'rule2) | eq_of(#'rule2))
+  def rewrites:
+    [// the first rule
+     Frame(~picts: staged_1(), ~edges: es_term),
+     Frame(~picts: staged_1() ++ rule_term(#'rule1),
+           ~edges: es_term ++ rule_term_edges(#'rule1)),
+     Frame(~picts: staged_1(~keys: keys_rewrite) ++ rule_term(#'rule1, ~home: #true),
+           ~edges: es_term ++ rule_term_edges(#'rule1)),
+     Frame(~picts: staged_1(~keys: keys_rewrite, ~arrow: #false) ++ rule_term(#'rule1, ~home: #true),
+           ~edges: es_term ++ rule_term_edges(#'rule1)),
+     Frame(~picts: spots_of(keys_rewrite, []) ++ term_home ++ flow_over
+                     ++ rules_home([#'rule1]) ++ rule_term(#'rule1, ~home: #true) ++ eq_of(#'rule1),
+           ~edges: es_term ++ rule_term_edges(#'rule1)),
+     // the second the same way; its right-hand side is a constant, so what appears
+     // under it is one node with nothing to read
+     Frame(~picts: staged_2(), ~edges: es_term ++ es_rewrite),
+     Frame(~picts: staged_2() ++ rule_term(#'rule2),
+           ~edges: es_term ++ es_rewrite ++ rule_term_edges(#'rule2)),
+     Frame(~picts: staged_2(~keys: keys_all) ++ rule_term(#'rule2, ~home: #true),
+           ~edges: es_graph),
+     Frame(~picts: staged_2(~keys: keys_all, ~arrow: #false) ++ rule_term(#'rule2, ~home: #true),
+           ~edges: es_graph),
+     Frame(~picts: spots_of(keys_all, []) ++ term_home ++ flow_over
+                     ++ rules_home([#'rule1, #'rule2]) ++ rule_term(#'rule2, ~home: #true)
+                     ++ eq_of(#'rule1) ++ eq_of(#'rule2),
+           ~edges: es_graph),
+     // and the third, which adds no operator: it appears; its `→` becomes the dashed
+     // line down the lane between the sum and the `a`; and it goes off to the list
+     frame(~third: #'stage),
+     frame(~third: #'stage, ~eq3: #true),
+     frame(~third: #'home, ~eq3: #true)]
+
+  // The term the walk found, with the e-graph gone: `a`, and nothing else the
+  // e-graph held. What is left standing is everything that was never part of it --
+  // the title, the input term and the rules.
+  def term_2:
+    Frame(~picts: { #'a: [green[#'a], graph_cx - nd / 2, row_mid] } ++ term_home
+                    ++ rules_home([#'rule1, #'rule2, #'rule3]))
+
+  // the page every press draws over: the canvas and the title; everything else on
+  // the slide is a frame key
+  def page: as_pict(base_canvas)
+
+  // The rewrites -- a rule coming over, matching, its right-hand side becoming
+  // nodes and going in, and going back -- move at half again the pace of the rest:
+  // they are bookkeeping the room has seen before. The term's own descent into the
+  // graph, and the extraction after, keep the pace.
+  def first_rewrite = opening.length() + inserting.length()
+  fun pace(i :: Int) :: Real:
+    if i >= first_rewrite && i < first_rewrite + rewrites.length() | 0.67 | 1.0
+  // A rule pointing at what one of its variables matched: thin, gold and dashed,
+  // so it reads as something laid over the picture for a moment rather than as
+  // something the e-graph contains. Under the rule box, so it leaves the box at
+  // its edge rather than crossing what is written in it.
+  //
+  // It leaves the bottom of the chip rather than whichever side the node it names
+  // happens to lie on. A chip is one glyph wide and its neighbours are up against
+  // it, so a line leaving its left edge starts against the glyph next door and
+  // reads as coming out of that one -- which is what `γ`'s pointer looked like it
+  // was doing, leaving the `−` beside it.
+  fun under_wire(layer :: pc.Pict, es :~ List, at :~ Map) :: pc.Pict:
+    for values(q :~ pc.Pict = layer) (e :~ List in es):
+      skip_when e[0] != #'point
+      arrow(~on: q, at[e[1]], at[e[2]], ~line_width: 3,
+            ~color: chip_line_color, ~line_style: #'short_dash,
+            ~from_at: pc.Find.bottom(as_pict(at[e[1]]), ~dy: 4))
+  // one press between two frames, with everything a press on this slide needs
+  fun press(a :: Frame, b :: Frame, ~extent: extent :: Real) :: pc.Pict:
+    magic_press(page, a, b, ~extent: extent,
+                ~wire: wire, ~edge_band: band_wires,
+                ~under_wire: under_wire, ~under_band: band_point,
+                // the class the third rule makes, drawn as far grown as the press has got
+                ~stage: merged_stage, ~stage_band: band_below)
+  // The press that flies the term's characters into the graph, drawn by hand: a
+  // press cross-fades a key that changes as it moves at one rate the whole way, and
+  // the four boxes faded in while they were still bunched under the term, on top of
+  // one another. Here each character flies on its own, the box it becomes comes up
+  // round it only once the four have drawn apart, and the arrows between them are
+  // drawn last, as they land.
+  fun fly_press(a :: Frame, b :: Frame, ~extent: extent :: Real) :: pc.Pict:
+    pc.animate(~extent: extent, ~bend: fun (x): x,
+               fun (t):
+                 def u = manim_smooth(t)
+                 def become = smooth(clamp01((t - 0.5) / 0.3))
+                 def picts:
+                   for values(m :~ Map = b.picts) (k in keys_term):
+                     def ea :~ List = a.picts[k]
+                     def eb :~ List = b.picts[k]
+                     def [ha, xa, ya] = ea.take(3)
+                     def [nb, xb, yb] = eb.take(3)
+                     // the band it lands in, which is the one a node of the graph has
+                     def band = if eb.length() > 3 | eb[3] | band_nodes
+                     def held = as_pict(ha)
+                     def node = as_pict(nb)
+                     def p:
+                       cond
+                       | become <= 0.0: held
+                       | become >= 1.0: nb
+                       | ~else: pc.overlay(held.alpha(1.0 - become), node.alpha(become))
+                     m ++ { k: [p, lerp(xa, xb, u), lerp(ya, yb, u), band] }
+                 // the arrows are new to the frame they are drawn into, so a press
+                 // draws them out from their tails; how far, is how far this one has
+                 // got past the boxes coming up
+                 def drawn = clamp01((t - 0.7) / 0.3)
+                 // the edges both frames have -- the steps' arrows in the corner --
+                 // are there throughout; only the term's own are drawn out
+                 def kept = for List (e in b.edges): keep_when a.edges.contains(e); e
+                 magic_between(page, Frame(~picts: picts, ~edges: kept),
+                               Frame(~picts: picts, ~edges: b.edges),
+                               0.3 + 0.7 * drawn,
+                               ~wire: wire, ~edge_band: band_wires,
+                               ~under_wire: under_wire, ~under_band: band_point,
+                               ~stage: merged_stage, ~stage_band: band_below))
+  def fly_at = opening.length()
+  // a press to each frame in turn, from the frame before the first
+  fun presses(frames :~ List, ~from: from :: Frame, ~extent_of: extent_of) :: List:
+    for List (i in 0..frames.length()):
+      def before = if i == 0 | from | frames[i - 1]
+      if i + 1 == fly_at
+      | fly_press(before, frames[i], ~extent: 1.3)
+      | press(before, frames[i], ~extent: extent_of(i))
+
+  // Then the classes are drawn -- how the graph stands once the rules have run, the
+  // class the third rule made growing out over the `a` -- still under Run Rules;
+  // and what extraction does with it: the step lights as the job is named, the `a`
+  // is picked straight out of the root class, and the `a` stands on its own. Each
+  // group of frames carries the three steps in the corner, with its own step lit.
+  def grouping = frame(~third: #'home, ~eq3: #true, ~grouped: #true)
+  def extraction:
+    [walking(),
+     walking(~picks: [#'a]),
+     term_2]
+  def story:
+    opening
+      ++ inserting.map(fun (f): with_steps(f, #'program))
+      ++ (rewrites ++ [grouping]).map(fun (f): with_steps(f, #'rules))
+      ++ extraction.map(fun (f): with_steps(f, #'extract))
+
+  pc.switch(magic_still(page, story[0], ~wire: wire, ~edge_band: band_wires,
+                        ~under_wire: under_wire, ~under_band: band_point,
+                        ~stage: merged_stage, ~stage_band: band_below),
+            & presses(story.rest, ~from: story[0], ~extent_of: fun (i): pace(i + 1)))

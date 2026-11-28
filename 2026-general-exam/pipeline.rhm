@@ -1,0 +1,177 @@
+#lang rhombus/and_meta
+// The compiler pipeline again, and what else it would take to be the one we want.
+//
+// The row of five stages is where the first section left it. Two slides stand on
+// it. The first asks what the ideal pipeline is and adds to it: a stage that
+// produces a proof, a stage that checks it, more expressive rules, and binders.
+// The second comes back to the same picture in the last section and asks who checks
+// the checker.
+//
+// Both draw one scene, so the second opens on exactly what the first ends on.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
+  "theme.rhm" open
+  "workflow.rhm" open
+  "steps.rhm".steps_wire
+  "slidehelpers/write.rhm".written_shape
+  "slidehelpers/write.rhm".written_stroke
+  "slidehelpers/write.rhm".faded
+  pict as pc
+  draw
+
+export:
+  slide_pipeline_ideal
+  slide_pipeline_checker
+  pipeline_opening
+  pipeline_opening_layer
+  pipeline_full_layer
+
+// ------------------------------------------------------------------ the stages
+// The five stages sit higher than on the eggcc slide: there is no title over them,
+// and the two proof stages need the room underneath.
+def card_w = 320.0
+def card_h = 160.0
+def rules_h = 340.0
+def card_gap = 50.0
+def row_y = 400.0
+def proof_y = 770.0
+def slot_x:
+  def left = (slide_width - (5 * card_w + 4 * card_gap)) / 2
+  for List (i in 0..5): left + i * (card_w + card_gap)
+
+fun standing(key, p :: pc.Pict, x :: Real, mid :: Real) :: Map:
+  { [#'step, key]: [p, x, mid - p.height / 2, band_above] }
+fun plain(key, lines :~ List, slot :: Int, ~mid: mid :: Real = row_y) :: Map:
+  standing(key, stage_card(lines, ~width: card_w, ~height: card_h), slot_x[slot], mid)
+
+def c_in = plain(#'in, ["Translate to", "Dataflow IR"], 0)
+def c_program = plain(#'program, ["Insert Program"], 1)
+def c_rules:
+  standing(#'rules, stage_card(["Run Rules"], ~width: card_w, ~height: rules_h, ~body: flow_gear),
+           slot_x[2], row_y)
+def c_safe = plain(#'extract, [["Effect-Safe", effect_safe_green], "Extraction"], 3)
+def c_out = plain(#'out, ["Translate to", "Original IR"], 4)
+def c_proof = plain(#'proof, ["Proof", "Production"], 3, ~mid: proof_y)
+def c_checker = plain(#'checker, ["Proof", "Checker"], 4, ~mid: proof_y)
+
+fun e(from, to) :: List: [#'step, [#'step, from], [#'step, to]]
+def row_edges = [e(#'in, #'program), e(#'program, #'rules), e(#'rules, #'extract), e(#'extract, #'out)]
+def e_proof = e(#'extract, #'proof)
+def e_checker = e(#'proof, #'checker)
+
+def five = c_in ++ c_program ++ c_rules ++ c_safe ++ c_out
+fun target(m :~ Map) :: List: m[m.keys()[0]]
+
+// The picture both slides start from, as the divider before the first one writes it.
+fun pipeline_opening() :: Frame:
+  Frame(~picts: five, ~edges: row_edges)
+
+// ------------------------------------------------------------------ the bubbles
+fun bubble_on(page :: pc.Pict, card :~ Map, ~body: body :~ List, content :: pc.Pict,
+              ~color: color = talk_blue) :: List:
+  flow_callout(page, target(card), ~body: body, ~color: color, ~content: content)
+
+// the question, in the corner, with the robot asking it
+def ideal_words:
+  robot_says(#'thinking,
+             prose_stack([[["Ideal e-graph", #'bold]], [["pipeline?", #'bold]]]),
+             ~sep: 14.0, ~scale: 0.62)
+def ideal:
+  { #'ideal: [make_bubble(~padding: 22.0, ideal_words), 44.0, 84.0, band_above] }
+
+// A check mark on a white disc with a green rim: the checker has accepted the proof.
+def check_green = draw.Color(0, 150, 60)
+fun check_badge(size :: Real) :: pc.Pict:
+  def disc = draw.Path()
+  disc.ellipse([3.0, 3.0, size - 6.0, size - 6.0])
+  def tick = draw.Path()
+  tick.move_to([0.27 * size, 0.53 * size])
+  tick.line_to([0.44 * size, 0.70 * size])
+  tick.line_to([0.74 * size, 0.33 * size])
+  pc.overlay(~horiz: #'left, ~vert: #'top,
+             written_shape(disc, ~width: size, ~height: size, ~fill: "white",
+                           ~line: check_green, ~line_width: 5.0),
+             written_stroke(tick, ~width: size, ~height: size,
+                            ~pen: draw.Pen(~color: check_green, ~width: 0.12 * size,
+                                           ~cap: #'round, ~join: #'round)))
+def badge_size = 92.0
+def checked:
+  { #'checked: [check_badge(badge_size),
+                slot_x[4] + card_w - badge_size * 0.62,
+                proof_y - card_h / 2 - badge_size * 0.40, band_above + 1] }
+
+fun scene(page :: pc.Pict) :: Map:
+  def rules_more:
+    { #'rules_more:
+        bubble_on(page, c_rules, ~body: [680.0, 44.0],
+                  prose_stack([[["+ expressive rules using", #'bold]],
+                               [["analysis and multipatterns", #'bold]]])) }
+  def binders:
+    { #'binders: bubble_on(page, c_program, ~body: [470.0, 560.0],
+                           prose([["+ binders", #'bold]])) }
+  { #'rules_more: rules_more, #'binders: binders }
+
+// Everything the first slide ends on.
+fun pipeline_full(page :: pc.Pict) :: Frame:
+  def s :~ Map = scene(page)
+  Frame(~picts: five ++ ideal ++ c_proof ++ c_checker ++ checked ++ s[#'rules_more] ++ s[#'binders],
+        ~edges: row_edges ++ [e_proof, e_checker])
+
+// What each of the two slides opens on, as a layer for the divider before it to
+// write as its outline goes up.
+fun pipeline_opening_layer() :: pc.Pict:
+  magic_still(blank_slide, pipeline_opening(), ~wire: steps_wire)
+fun pipeline_full_layer() :: pc.Pict:
+  magic_still(blank_slide, pipeline_full(blank_slide), ~wire: steps_wire)
+
+// -------------------------------------------------------------------------------------
+// slide_pipeline_ideal: the five stages, and then a press for each thing the ideal
+// pipeline adds.
+fun slide_pipeline_ideal():
+  def page = page_canvas()
+  def s :~ Map = scene(page)
+  def f1 = five ++ ideal
+  def f2 = f1 ++ c_proof
+  def f3 = f2 ++ c_checker
+  def f4 = f3 ++ checked
+  def f5 = f4 ++ s[#'rules_more]
+  magic_slide(
+    page,
+    [pipeline_opening(),
+     Frame(~picts: f1, ~edges: row_edges),
+     // a proof of what the optimizer did, and something that checks it
+     Frame(~picts: f2, ~edges: row_edges ++ [e_proof]),
+     Frame(~picts: f3, ~edges: row_edges ++ [e_proof, e_checker]),
+     Frame(~picts: f4, ~edges: row_edges ++ [e_proof, e_checker]),
+     // rules that can say more, over programs that bind variables
+     Frame(~picts: f5, ~edges: row_edges ++ [e_proof, e_checker]),
+     pipeline_full(page)],
+    ~wire: steps_wire)
+
+// -------------------------------------------------------------------------------------
+// slide_pipeline_checker: the same picture, and the question that the last section
+// answers. The bubble stands under the checker; a second press puts Lean's mark in
+// it, the bubble widening to the right to take it.
+def lean_mark:
+  def h = 74.0
+  def mark = as_pict(image_pict(media("lean.png"), h * 2400.0 / 900.0, h))
+  // on white, so that its thin lines are read against paper and not the bubble's red
+  pc.overlay(pc.rectangle(~width: mark.width + 28.0, ~height: mark.height + 16.0,
+                          ~fill: "white", ~line: #false, ~rounded: 12.0),
+             mark)
+fun slide_pipeline_checker():
+  def page = page_canvas()
+  def full = pipeline_full(page)
+  def question = prose([["Who checks the checker?", #'bold]])
+  def answered = pc.beside(~sep: 26.0, ~vert: #'center, question, lean_mark)
+  def body = [1060.0, 916.0]
+  def asked = { #'who: bubble_on(page, c_checker, ~body: body, question, ~color: talk_red) }
+  def lean = { #'who: bubble_on(page, c_checker, ~body: body, answered, ~color: talk_red) }
+  magic_slide(page,
+              [full,
+               Frame(~picts: full.picts ++ asked, ~edges: full.edges),
+               Frame(~picts: full.picts ++ lean, ~edges: full.edges)],
+              ~wire: steps_wire)

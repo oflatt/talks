@@ -1,0 +1,115 @@
+#lang rhombus/and_meta
+// One program that needs every extension at once: it mutates a list, binds
+// variables in lambdas, and can only be optimized given an alias fact.
+//
+//   def norm(a, history):
+//       history.append(sum(map(lambda x: x * x, a)))
+//       return sum(map(lambda y: y * y, a))
+//
+// The second sum can reuse the first when the two lambdas are recognized as the
+// same function and `history` is known not to alias `a`. `reuse-across-append.egg`
+// in the egglog-encoding repository runs this and checks the proof.
+//
+// The program is on top and the optimized program under it, with the step between
+// them and the proof of that step beside it. Side by side they would not fit at a
+// size to be read from the back of a room: the second line is forty-eight
+// characters. Stacked, the code is as large as the page lets it be.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
+  "theme.rhm" open
+  "slidehelpers/write.rhm".written_shape
+  pict as pc
+  draw
+
+export:
+  slide_program
+
+def code_px = 48.0
+def code_leading = 74.0
+def box_pad_x = 40.0
+def box_pad_y = 32.0
+
+def before_lines:
+  ["def norm(a, history):",
+   "    history.append(sum(map(lambda x: x * x, a)))",
+   "    return sum(map(lambda y: y * y, a))"]
+def after_lines:
+  ["def norm(a, history):",
+   "    n = sum(map(lambda x: x * x, a))",
+   "    history.append(n)",
+   "    return n"]
+
+// A box of code: a frame, and its lines one under another. The frame fades and the
+// lines pop, as the code boxes in the eggcc slides do.
+fun code_box(lines :~ List, ~width: w :: Real) :: pc.Pict:
+  def rows = for List (s in lines): code_text(s, ~size: code_px, ~arrive: #'pop)
+  def h = lines.length() * code_leading - (code_leading - (rows[0] :~ pc.Pict).height) + 2 * box_pad_y
+  for values(q :~ pc.Pict = frame_box(w, h, ~radius: 14.0)) (r :~ pc.Pict in rows, i in 0..):
+    put(q, r, box_pad_x, box_pad_y + i * code_leading)
+
+// the widest line decides both boxes, so that they line up
+def box_w:
+  def widest:
+    for values(m :~ Real = 0.0) (s in before_lines ++ after_lines):
+      math.max(m, code_text(s, ~size: code_px).width)
+  widest + 2 * box_pad_x
+
+// An arrow pointing down, in the deck's bubble colours: a path, so it is drawn.
+fun down_arrow(w :: Real, h :: Real) :: pc.Pict:
+  def shaft = 0.42 * w
+  def head = 0.46 * h
+  def p = draw.Path()
+  p.move_to([(w - shaft) / 2, 0.0])
+  p.line_to([(w + shaft) / 2, 0.0])
+  p.line_to([(w + shaft) / 2, h - head])
+  p.line_to([w, h - head])
+  p.line_to([w / 2, h])
+  p.line_to([0.0, h - head])
+  p.line_to([(w - shaft) / 2, h - head])
+  p.close()
+  written_shape(p, ~width: w, ~height: h, ~fill: pale(talk_blue), ~line: talk_blue,
+                ~line_width: 3.0)
+
+// A sentence mixing prose and code, on one baseline.
+fun mixed(items :~ List) :: pc.Pict:
+  pc.beside(~vert: #'baseline,
+            & for List ([s, style] in items):
+                match style
+                | #'bold: prose_text(s, ~bold: #true)
+                | #'code: code_text(s, ~size: 36.0)
+                | ~else: prose_text(s))
+
+def proof_words:
+  pc.stack(~sep: 10.0, ~horiz: #'left,
+           mixed([["by ", #'plain], ["α-renaming ", #'bold], ["y", #'code], [" to ", #'plain],
+                  ["x", #'code], [", then ", #'plain], ["read-past-append", #'bold]]),
+           mixed([["with side condition: ", #'plain], ["history", #'code],
+                  [" does not alias ", #'plain], ["a", #'code]]))
+
+fun slide_program():
+  def page = page_canvas()
+  def before = code_box(before_lines, ~width: box_w)
+  def after = code_box(after_lines, ~width: box_w)
+  def arrow_w = 96.0
+  def arrow_h = 150.0
+  // top to bottom: the program, the step, the result, centred as a block
+  def gap = 34.0
+  def total = before.height + gap + arrow_h + gap + after.height
+  def top = (slide_height - total) / 2
+  def left = (slide_width - box_w) / 2
+  def arrow_x = left + 150.0
+  def arrow_y = top + before.height + gap
+  def step = down_arrow(arrow_w, arrow_h)
+  def after_y = arrow_y + arrow_h + gap
+  def proof:
+    bubble_at(step, ~spot: [arrow_x, arrow_y], ~body: [arrow_x + arrow_w + 90.0, arrow_y + 2.0],
+              ~color: talk_green, ~padding: 22.0, ~content: proof_words)
+  def f_before = { #'before: [before, left, top] }
+  def f_step = f_before ++ { #'step: [step, arrow_x, arrow_y] }
+  def f_after = f_step ++ { #'after: [after, left, after_y] }
+  def f_proof = f_after ++ { #'proof: [proof, 0.0, 0.0, band_above] }
+  magic_slide(page, [Frame(), Frame(~picts: f_before), Frame(~picts: f_step),
+                     Frame(~picts: f_after), Frame(~picts: f_proof)])

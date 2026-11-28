@@ -1,0 +1,540 @@
+#lang rhombus
+// Bubbles, callouts and labelled shapes; every shell has a write arrival.
+import:
+  slideshow open
+  draw
+  "write.rhm" open
+  "style.rhm" open
+  "layout.rhm" open
+
+export:
+  make_bubble
+  make_arrow
+  make_gear
+  bubble_shape
+  Spike
+  rounded_path
+  arrow_path
+  callout
+  multi_callout
+  callout_at
+  reword_between
+
+fun gap_stack(child :: Pict, ...) :: Pict:
+  stack.left(~sep: slide.gap, child, ...)
+
+fun shape_size(content :: Pict,
+               width :: maybe(Real), height :: maybe(Real),
+               padding :: Real):
+  values(width || (content.width + padding * 2),
+         height || (content.height + padding * 2))
+
+// `rectangle`'s `~rounded` is a fraction of the smaller side when negative; a path
+// wants pixels.
+fun absolute_radius(r :: Real, w :: Real, h :: Real) :: Real:
+  if r < 0 | -r * math.min(w, h) | r
+
+// ---------------------------------------------------------------------------
+// The one shape every bubble is: a rounded body, with any number of spikes growing
+// out of its sides to the things it is about.
+//
+// A spike leaves a `side` of the body (`#'top`, `#'right`, `#'bottom`, `#'left`),
+// centred `base` along that side from its top or left, and runs out to its tip --
+// all in the body's own coordinates, so a tip is usually outside the body. The path
+// goes out to the tip and back, so the base is never drawn: the outline itself
+// protrudes, which is what makes it one shape rather than a box with a triangle
+// stuck on.
+class Spike(side, base :: Real, tip_x :: Real, tip_y :: Real)
+
+// The path, and how the body sits inside the picture it needs: `(ox, oy)` is the
+// body's top-left corner in the picture, and `(W, H)` the picture's size, grown to
+// hold every tip.
+fun bubble_shape(~width: w :: Real, ~height: h :: Real,
+                 ~radius: r :: Real,
+                 ~spikes: spikes :: List = [],
+                 ~base: half_base :: Real = 15.0):
+  def xs = [0.0, w] ++ (for List (s :~ Spike in spikes): s.tip_x)
+  def ys = [0.0, h] ++ (for List (s :~ Spike in spikes): s.tip_y)
+  def min_x = for values(m :~ Real = 0.0) (v :~ Real in xs): math.min(m, v)
+  def max_x = for values(m :~ Real = w) (v :~ Real in xs): math.max(m, v)
+  def min_y = for values(m :~ Real = 0.0) (v :~ Real in ys): math.min(m, v)
+  def max_y = for values(m :~ Real = h) (v :~ Real in ys): math.max(m, v)
+  def ox = -min_x
+  def oy = -min_y
+  // where a quarter circle's bezier handles go, from the corner it rounds
+  def c = r * (1.0 - 0.5523)
+  fun at(x :: Real, y :: Real): [x + ox, y + oy]
+  fun on_side(side, ~reverse: rev :: Boolean = #false) :: List:
+    def picked = for List (s :~ Spike in spikes): keep_when s.side == side; s
+    def sorted = picked.sort(fun (a :~ Spike, b :~ Spike): a.base < b.base)
+    if rev | sorted.reverse() | sorted
+  def pth = draw.Path()
+  fun spikes_along(items :: List, in_edge, out_edge):
+    for (s :~ Spike in items):
+      pth.line_to(in_edge(s.base))
+      pth.line_to(at(s.tip_x, s.tip_y))
+      pth.line_to(out_edge(s.base))
+  // clockwise from the top-left corner
+  pth.move_to(at(r, 0))
+  spikes_along(on_side(#'top),
+               fun (b): at(b - half_base, 0), fun (b): at(b + half_base, 0))
+  pth.line_to(at(w - r, 0))
+  pth.curve_to(at(w - c, 0), at(w, c), at(w, r))
+  spikes_along(on_side(#'right),
+               fun (b): at(w, b - half_base), fun (b): at(w, b + half_base))
+  pth.line_to(at(w, h - r))
+  pth.curve_to(at(w, h - c), at(w - c, h), at(w - r, h))
+  spikes_along(on_side(#'bottom, ~reverse: #true),
+               fun (b): at(b + half_base, h), fun (b): at(b - half_base, h))
+  pth.line_to(at(r, h))
+  pth.curve_to(at(c, h), at(0, h - c), at(0, h - r))
+  spikes_along(on_side(#'left, ~reverse: #true),
+               fun (b): at(0, b + half_base), fun (b): at(0, b - half_base))
+  pth.line_to(at(0, r))
+  pth.curve_to(at(0, c), at(c, 0), at(r, 0))
+  pth.close()
+  values(pth, ox, oy, max_x - min_x, max_y - min_y)
+
+// A plain rounded rectangle, as a path.
+fun rounded_path(w :: Real, h :: Real, r :: Real) :: draw.Path:
+  def (pth, _, _, _, _) = bubble_shape(~width: w, ~height: h, ~radius: r)
+  pth
+
+// The bubble's shell in the deck's clothes: pale fill, saturated border, drawn from
+// its path so that a press can write it.
+fun bubble_shell(w :: Real, h :: Real, r :: Real, line_color :: draw.Color,
+                 ~spikes: spikes :: List = [], ~base: half_base :: Real = 15.0):
+  def (pth, ox, oy, W, H) = bubble_shape(~width: w, ~height: h, ~radius: r,
+                                         ~spikes: spikes, ~base: half_base)
+  values(written_shape(pth, ~width: W, ~height: H,
+                       ~fill: pale(line_color), ~line: line_color,
+                       ~line_width: border_width),
+         ox, oy)
+
+// ---------------------------------------------------------------------------
+// Rewording: a bubble whose words change while its shell stays.
+//
+// A bubble remembers how it was built -- what shell it draws at a size, what is in
+// it, and where that goes -- so that two bubbles of the same family can be played
+// one into the other: the old words unwrite, the shell eases to the new size, and
+// the new words write. `magic_between` asks for this when a key is drawn as one
+// bubble in one frame and another in the next.
+// `content` is what the bubble says, as laid out, before whatever wraps it to say
+// how it arrives: a rewording compares its words and writes them -- the old words
+// unwritten, the new written -- whatever way the bubble's own words came on.
+class Reword(kind, color :: draw.Color,
+             shell_at :: Function.of_arity(2),
+             content :: Pict, width :: Real, height :: Real,
+             place :: Function.of_arity(3))
+
+// How the words in a bubble arrive. The shell is always written -- traced and
+// filled -- and by default the words then pop in, which is quicker than writing a
+// sentence out and is what a callout's words want; `~text: #'write` writes them
+// instead. A content that already plays something of its own is left to it.
+fun bubble_text(content :: Pict, text) :: Pict:
+  if text == #'pop && !moving(content) | popped(content) | content
+
+fun reworded(p :: Pict, r :: Reword) :: Pict:
+  p.set_metadata(p.metadata() ++ { #'reword: r })
+
+fun reword_of(p :: Pict) :: maybe(Reword):
+  def m = p.metadata()
+  if m.has_key(#'reword) | m[#'reword] | #false
+
+fun same_color(a :: draw.Color, b :: draw.Color) :: Boolean:
+  a.red == b.red && a.green == b.green && a.blue == b.blue
+
+// The press from bubble `a` to bubble `b`, as one animated pict, or `#false` when
+// they are not the same kind of thing.
+fun reword_between(a :: Pict, b :: Pict, ~extent: extent :: Real = 1.0) :: maybe(Pict):
+  def ra = reword_of(a)
+  def rb = reword_of(b)
+  cond
+  | !(ra && rb): #false
+  | (ra :~ Reword).kind != (rb :~ Reword).kind: #false
+  | !same_color((ra :~ Reword).color, (rb :~ Reword).color): #false
+  | ~else:
+      def ra2 :~ Reword = ra
+      def rb2 :~ Reword = rb
+      def same_words = words_of(ra2.content) == words_of(rb2.content)
+      def wa = writer(ra2.content)
+      def wb = writer(rb2.content)
+      animate(~extent: extent, ~bend: fun (x): x,
+              fun (t):
+                def s = smooth(t)
+                def w = lerp(ra2.width, rb2.width, s)
+                def h = lerp(ra2.height, rb2.height, s)
+                def shell :~ Pict = rb2.shell_at(w, h)
+                // `words` set in the shell the way `r` sets its own content, at
+                // `alpha` -- drawn straight when whole, since a layer at full alpha
+                // is composited rather than drawn and comes out a shade off
+                fun placed(words :: Pict, r :: Reword, alpha :: Real) :: Pict:
+                  def [dx, dy] = r.place(w, h, r.content)
+                  cond
+                  | alpha <= 0.0: shell.ghost()
+                  | ~else:
+                      overlay(~horiz: #'left, ~vert: #'top, ~dx: dx, ~dy: dy,
+                              shell.ghost(), (if alpha >= 1.0 | words | words.alpha(alpha)))
+                def words:
+                  cond
+                  // The same words in a shell of another size, or set in it another
+                  // way -- a box made room for something else in it -- keep their
+                  // words: the one setting crosses into the other, each where its
+                  // own bubble puts it, so the press opens on exactly the first
+                  // bubble and ends on exactly the second and nothing jumps.
+                  | same_words:
+                      overlay(~horiz: #'left, ~vert: #'top,
+                              placed(ra2.content, ra2, 1.0 - s),
+                              placed(rb2.content, rb2, s))
+                  | t < 0.5: placed(wa.frame(1.0 - 2.0 * t), ra2, 1.0)
+                  | ~else: placed(wb.frame(2.0 * t - 1.0), rb2, 1.0)
+                overlay(~horiz: #'left, ~vert: #'top, shell, words).refocus(shell))
+
+// ---------------------------------------------------------------------------
+// A rounded rectangle around `child`s: pale fill, saturated border. Written, the
+// outline is traced, the fill sweeps in under it, and then whatever is inside is
+// written in turn -- `write` finds the parts. A child that animates already is
+// played after the shell has been drawn, in its own epochs, which is what makes
+// `make_bubble` compose with the rest of the pict vocabulary.
+fun make_bubble(~width: width :: maybe(Real) = #false,
+                ~height: height :: maybe(Real) = #false,
+                ~padding: padding :: Real = 24,
+                ~color: color :: draw.Color || String = talk_blue,
+                ~text: text = #'pop,
+                child :: Pict, ...) :: Pict:
+  def line_color = as_color(color)
+  def said = gap_stack(child, ...)
+  def content = bubble_text(said, text)
+  def (w, h) = shape_size(settled(content), width, height, padding)
+  fun shell_at(w :: Real, h :: Real) :: Pict:
+    def (shell, _, _) = bubble_shell(w, h, absolute_radius(corner_radius, w, h), line_color)
+    shell
+  fun place(w :: Real, h :: Real, c :: Pict) :: List:
+    [(w - c.width) / 2, (h - c.height) / 2]
+  def shell = shell_at(w, h)
+  // centred by `overlay` rather than at a measured offset, so that a child whose
+  // size changes as it plays stays in the middle of the shell at every frame
+  fun over(c :: Pict) :: Pict:
+    overlay(shell, c).refocus(shell)
+  def whole = reworded(over(content),
+                       Reword(#'bubble, line_color, shell_at, said, w, h, place))
+  if moving(content)
+  | // the shell writes itself around the room the content will take, and then the
+    // content plays; `~join: #'splice` makes those one press
+    switch(write(over(content.snapshot(0, 0).ghost())), whole, ~join: #'splice)
+  | whole
+
+// ---------------------------------------------------------------------------
+// A fat arrow in the same clothes as `make_bubble`: pale fill, saturated border,
+// and whatever it is labelled with written inside its shaft rather than beside it.
+// A step in a diagram that a bubble points at, or that a bubble is, should not have
+// to be drawn as a different kind of thing from the boxes it runs between.
+//
+// `head` is how much of the width the point takes and `shaft` how much of the
+// height the bar is, so the same call gives a stubby arrow or a long one depending
+// only on what is written in it.
+fun arrow_path(w :: Real, h :: Real, ~head: head :: Real, ~shaft: shaft :: Real,
+               ~facing: facing = #'right) :: draw.Path:
+  def hw = w * head                     // the point
+  def sy0 = (h - h * shaft) / 2         // and the bar it grows out of
+  def sy1 = sy0 + h * shaft
+  fun x(v :: Real) :: Real: if facing == #'left | w - v | v
+  def p = draw.Path()
+  p.move_to([x(0), sy0])
+  p.line_to([x(w - hw), sy0])
+  p.line_to([x(w - hw), 0])
+  p.line_to([x(w), h / 2])
+  p.line_to([x(w - hw), h])
+  p.line_to([x(w - hw), sy1])
+  p.line_to([x(0), sy1])
+  p.close()
+  p
+
+fun make_arrow(~width: width :: maybe(Real) = #false,
+               ~height: height :: maybe(Real) = #false,
+               ~padding: padding :: Real = 20,
+               ~color: color :: draw.Color || String = talk_blue,
+               ~head: head :: Real = 0.34,
+               ~shaft: shaft :: Real = 0.62,
+               ~text: text = #'pop,
+               child :: Pict, ...) :: Pict:
+  def line_color = as_color(color)
+  def said = gap_stack(child, ...)
+  def content = bubble_text(said, text)
+  // wide enough that the label fits the part of the shape it is centred in, with
+  // `padding` either side of it -- see `place` below for which part that is
+  def w = width || ((content.width + 2 * padding) / (1 - head * shaft))
+  def h = height || ((content.height + 2 * padding) / shaft)
+  fun shell_at(w :: Real, h :: Real) :: Pict:
+    written_shape(arrow_path(w, h, ~head: head, ~shaft: shaft),
+                  ~width: w, ~height: h,
+                  ~fill: pale(line_color), ~line: line_color, ~line_width: border_width)
+  // Across: the bar, plus the wedge of the point that is still at least as tall as
+  // the bar. Not the whole shape -- the point tapers to nothing, so the room beside
+  // a label centred on the bounding box is flat and empty on its left and a closing
+  // taper on its right, and the label reads as shoved at the point. Not the bar
+  // alone either, which reads as shoved the other way. The wedge is where the
+  // point's edge, from (w - hw, 0) to (w, h/2), passes the top of the bar at `sy0`:
+  // that is `w - hw * shaft`, since `2 * sy0 / h` is `1 - shaft`.
+  //
+  // Down the descent, not down the whole box: a line of text is as tall as its font,
+  // and what is drawn of it stops at the baseline unless something in it has a tail.
+  // Centring the box therefore hangs the letters half a descent high -- which on a
+  // label of capitals and x-height, which is what these are, is the whole of what
+  // makes it look off centre.
+  fun place(w :: Real, h :: Real, c :: Pict) :: List:
+    def text_w = w - w * head * shaft
+    [(text_w - c.width) / 2, (h - (c.height - c.descent)) / 2]
+  def shell = shell_at(w, h)
+  def [dx, dy] = place(w, h, content)
+  reworded(overlay(~horiz: #'left, ~vert: #'top, ~dx: dx, ~dy: dy, shell, content)
+             .refocus(shell),
+           Reword(#'arrow, line_color, shell_at, said, w, h, place))
+
+// A cog, for the step of a picture that is a machine rather than a thing: teeth
+// round a pale body, in the same colours as the bubbles. Two shapes, so that the
+// body is drawn and then the hub: the hub is a ring on the body, not a hole in it.
+fun make_gear(~size: size :: Real = 120,
+              ~teeth: teeth :: Int = 10,
+              ~color: color :: draw.Color || String = talk_blue,
+              ~depth: depth :: Real = 0.24,
+              ~hub: hub :: Real = 0.34) :: Pict:
+  def line_color = as_color(color)
+  def r_out = size / 2
+  def r_in = r_out * (1 - depth)
+  def step = 2 * math.pi / teeth
+  fun at_angle(rad :: Real, a :: Real) :: List:
+    [r_out + rad * math.cos(a), r_out + rad * math.sin(a)]
+  def body:
+    def p = draw.Path()
+    for (i in 0..teeth):
+      def a = i * step
+      // one tooth: out along the top of it, down the far side, and round the root
+      def corners:
+        [[r_out, a], [r_out, a + step * 0.32],
+         [r_in, a + step * 0.5], [r_in, a + step * 0.82]]
+      for ([rad, ang] in corners, k in 0..):
+        def pt = at_angle(rad, ang)
+        if i == 0 && k == 0 | p.move_to(pt) | p.line_to(pt)
+    p.close()
+    p
+  def hole:
+    def p = draw.Path()
+    p.ellipse([r_out - r_out * hub, r_out - r_out * hub, 2 * r_out * hub, 2 * r_out * hub])
+    p
+  overlay(written_shape(body, ~width: size, ~height: size,
+                        ~fill: pale(line_color), ~line: line_color, ~line_width: border_width),
+          written_shape(hole, ~width: size, ~height: size,
+                        ~line: line_color, ~line_width: border_width))
+
+// ---------------------------------------------------------------------------
+// Callouts: a bubble with a spike, aimed at something already placed on `on`.
+
+// One spike, from whichever side `spike` names, to the point `at` finds on `on`.
+// The body sits `~reach` past the point, centred on it along the side it leaves.
+fun callout(~on: on :: Pict,
+            ~at: at :: Find,
+            ~spike: spike = #'s,
+            ~color: color :: draw.Color || String = talk_blue,
+            ~padding: padding :: Real = 14,
+            ~reach: reach :: Real = 30,
+            ~corner_radius: cr :: Real = corner_radius,
+            ~text: text = #'pop,
+            child :: Pict, ...) :: Pict:
+  def line_color = as_color(color)
+  def content = bubble_text(gap_stack(child, ...), text)
+  def (tx, ty) = at.in(on)
+  def w = content.width + 2 * padding
+  def h = content.height + 2 * padding
+  // where the body's top-left goes, and the spike that meets the point from it
+  def (bx, by, sp):
+    match spike
+    | #'w: values(tx + reach, ty - h / 2, Spike(#'left, h / 2, -reach, h / 2))
+    | #'e: values(tx - reach - w, ty - h / 2, Spike(#'right, h / 2, w + reach, h / 2))
+    | #'n: values(tx - w / 2, ty + reach, Spike(#'top, w / 2, w / 2, -reach))
+    | #'s: values(tx - w / 2, ty - reach - h, Spike(#'bottom, w / 2, w / 2, h + reach))
+    | ~else: error(~who: #'callout, "spike must be one of n, s, e, w", error.val(spike))
+  def (shell, ox, oy) = bubble_shell(w, h, absolute_radius(cr, w, h), line_color,
+                                     ~spikes: [sp])
+  def bubble:
+    overlay(~horiz: #'left, ~vert: #'top, ~dx: ox + padding, ~dy: oy + padding,
+            shell, content)
+  overlay(~horiz: #'left, ~vert: #'top, ~dx: bx - ox, ~dy: by - oy, on, bubble)
+    .refocus(on)
+
+// A bubble that reaches out to several targets at once, every spike part of the one
+// outline.
+//
+// Every target is met from whichever edge of the body faces it, worked out from
+// where things ended up rather than chosen by the caller: the ray from the body's
+// centre towards a target leaves the body by one of its four sides, and that is the
+// side its spike grows from. The tip is where the line from the spike's own base to
+// the target's centre leaves the target -- so a spike lands on the target's near
+// edge, pointing straight at its middle. Aimed from the body's centre instead, a
+// spike whose base sits under its target leaned towards wherever the body happened
+// to be, and on a wide target landed well off to one side.
+//
+// Spikes on an edge are spread along it in their targets' own order and never
+// closer than `~base` allows, and the body grows if an edge is asked for more
+// spikes than it has room for. Two spikes whose bases overlap make the outline
+// cross itself, and a self-crossing path strokes those inner edges too -- which is
+// what draws a line across the middle of a spike.
+//
+// The body sits just off `on`'s edge by default (`~horiz`/`~vert`/`~gap`). Give
+// `~place` a pict already inside `on` to put the body's top-left corner there
+// instead, for when the bubble has to land in a particular gap in the picture.
+fun multi_callout(~on: on :: Pict,
+                  ~at: targets :: List.of(Pict),
+                  ~place: place :: maybe(Pict) = #false,
+                  ~horiz: horiz :: HorizAlignment = #'right,
+                  ~vert: vert :: VertAlignment = #'top,
+                  ~gap: gap :: Real = 24,
+                  ~dy: dy :: Real = 0,
+                  ~color: color :: draw.Color || String = talk_blue,
+                  ~padding: padding :: Real = 18,
+                  ~base: half_base :: Real = 15,
+                  ~corner_radius: cr :: Real = corner_radius,
+                  ~text: text = #'pop,
+                  // how far each spike goes towards what it points at: all the way to
+                  // its edge, or short of it, which is a stubbier spike that points
+                  // rather than touches
+                  ~reach: reach :: Real = 1.0,
+                  child :: Pict, ...) :: Pict:
+  def line_color = as_color(color)
+  def content = bubble_text(stack.left(~sep: 6, child, ...), text)
+  // The radius comes from the body the content asks for, not the larger body the
+  // spikes may force: a negative `~corner_radius` is a fraction of the smaller side,
+  // so measuring it against the grown size would round the corners off in proportion
+  // to how many spikes there are, and fatter corners eat the straight edge they need.
+  def nat_w = content.width + 2 * padding
+  def nat_h = content.height + 2 * padding
+  def r = absolute_radius(cr, nat_w, nat_h)
+  def pitch = 2 * half_base + 6
+  def end_room = r + half_base + 5
+
+  // How far a ray from a box's centre heading (dx, dy) travels before it leaves the
+  // box of half-extent (hw, hh), and which pair of sides it leaves by.
+  fun exit_scale(hw :: Real, hh :: Real, dx :: Real, dy :: Real) :: Real:
+    def sx = if dx == 0 | 1.0e9 | hw / math.abs(dx)
+    def sy = if dy == 0 | 1.0e9 | hh / math.abs(dy)
+    math.min(sx, sy)
+  fun leaves_sideways(hw :: Real, hh :: Real, dx :: Real, dy :: Real) :: Boolean:
+    def sx = if dx == 0 | 1.0e9 | hw / math.abs(dx)
+    def sy = if dy == 0 | 1.0e9 | hh / math.abs(dy)
+    sx <= sy
+
+  fun origin_for(bw :: Real, bh :: Real):
+    if place
+    | Find.top_left(place).in(on)
+    | block:
+        def slot = blank(~width: bw, ~height: bh)
+        def sdx = if horiz == #'right | bw + gap | -(bw + gap)
+        def probe = overlay(~horiz: horiz, ~vert: vert, ~dx: sdx, ~dy: dy, on, slot)
+        Find.top_left(slot).in(probe)
+
+  // A provisional body at its natural size is enough to say which edge each target
+  // belongs to; growing the body afterwards never moves a target across a side.
+  def (px, py) = origin_for(nat_w, nat_h)
+  def pcx = px + nat_w / 2
+  def pcy = py + nat_h / 2
+  def marked:
+    for List (tg :: Pict in targets):
+      def (tx, ty) = Find.center(tg).in(on)
+      def side:
+        if leaves_sideways(nat_w / 2, nat_h / 2, tx - pcx, ty - pcy)
+        | (if tx > pcx | #'right | #'left)
+        | (if ty > pcy | #'bottom | #'top)
+      [tg, tx, ty, side]
+  fun on_side(s, along :: Int) :: List:
+    def picked:
+      for List (t in marked):
+        skip_when t[3] != s
+        t
+    picked.sort(fun (a :~ List, b :~ List): (a[along] :~ Real) < (b[along] :~ Real))
+  def tops = on_side(#'top, 1)
+  def bots = on_side(#'bottom, 1)
+  def lefts = on_side(#'left, 2)
+  def rights = on_side(#'right, 2)
+
+  fun room_for(n :: Int) :: Real: n * pitch + 2 * end_room
+  def w = math.max(nat_w, room_for(math.max(tops.length(), bots.length())))
+  def h = math.max(nat_h, room_for(math.max(lefts.length(), rights.length())))
+  def (bx, by) = origin_for(w, h)
+  def cx = bx + w / 2
+  def cy = by + h / 2
+
+  // Bases in their targets' own order, pushed apart to `pitch` and kept inside the
+  // corners: one sweep forwards, then one back, the usual way of placing labels
+  // along an axis. Keeping the order is also what stops two spikes crossing.
+  fun spread(vals :: List, lo :: Real, hi :: Real) :: List:
+    def up:
+      for values(acc :~ List = []) (v :~ Real in vals):
+        def floor = if acc == [] | lo | (acc.last :~ Real) + pitch
+        acc ++ [math.max(v, floor)]
+    def down:
+      for values(acc :~ List = []) (v :~ Real in up.reverse()):
+        def ceiling = if acc == [] | hi | (acc.last :~ Real) - pitch
+        acc ++ [math.min(v, ceiling)]
+    down.reverse()
+
+  // the tip, in the body's coordinates: on the target's near edge, on the line from
+  // the spike's base (`fx`, `fy`, on `on`) to the target's centre
+  fun tip_of(t :~ List, fx :: Real, fy :: Real) :: List:
+    def tg :~ Pict = t[0]
+    def tx :~ Real = t[1]
+    def ty :~ Real = t[2]
+    def s = exit_scale(tg.width / 2, tg.height / 2, fx - tx, fy - ty)
+    def ex = tx + (fx - tx) * s
+    def ey = ty + (fy - ty) * s
+    [fx + (ex - fx) * reach - bx, fy + (ey - fy) * reach - by]
+  // where a spike's base sits on `on`, given the side it leaves and how far along it
+  fun base_at(side, b :: Real) :: List:
+    match side
+    | #'top: [bx + b, by]
+    | #'bottom: [bx + b, by + h]
+    | #'left: [bx, by + b]
+    | ~else: [bx + w, by + b]
+
+  fun spikes_for(items :: List, side, along :: Int, lo :: Real, hi :: Real) :: List:
+    def wants = for List (t :~ List in items): (t[along] :~ Real) - (if along == 1 | bx | by)
+    def bases = spread(wants, lo, hi)
+    for List (t :~ List in items, b :~ Real in bases):
+      def [fx, fy] = base_at(side, b)
+      def [tipx, tipy] = tip_of(t, fx, fy)
+      Spike(side, b, tipx, tipy)
+  def spikes:
+    spikes_for(tops, #'top, 1, end_room, w - end_room)
+      ++ spikes_for(bots, #'bottom, 1, end_room, w - end_room)
+      ++ spikes_for(lefts, #'left, 2, end_room, h - end_room)
+      ++ spikes_for(rights, #'right, 2, end_room, h - end_room)
+
+  def (shell, ox, oy) = bubble_shell(w, h, r, line_color, ~spikes: spikes, ~base: half_base)
+  // Centred in the body, not pinned to its top: the body is often larger than the
+  // text asked for, because the spikes need a run of edge to leave from, and
+  // top-aligning the text puts all of that slack underneath it as a blank patch.
+  def bubble:
+    overlay(~horiz: #'left, ~vert: #'top,
+            ~dx: ox + (w - content.width) / 2, ~dy: oy + (h - content.height) / 2,
+            shell, content)
+  // the body sits at (ox, oy) inside `bubble`, so undo that to land it where the
+  // body was reckoned to go
+  overlay(~horiz: #'left, ~vert: #'top, ~dx: bx - ox, ~dy: by - oy, on, bubble)
+    .refocus(on)
+
+// A callout layer in canvas coordinates. Targets are [pict, position] pairs,
+// copied as laundered ghosts so they do not draw or add duplicate findable nodes.
+// `~body` is the body's top-left, independent of how far its spikes reach.
+fun callout_at(canvas :: Pict, node, ~spot: spot :~ List, ~body: body :~ List,
+               ~content: content :: Pict,
+               ~color: color = talk_blue, ~also: also :: List = [],
+               ~& kws) :: Pict:
+  def marker = blank(~width: 1.0, ~height: 1.0)
+  def target = as_pict(node).launder().ghost()
+  def others = for List ([p, at] in also): [as_pict(p).launder().ghost(), at]
+  def probe:
+    for values(q :~ Pict = put(put(canvas, marker, body[0], body[1]),
+                               target, spot[0], spot[1])) ([g, at] in others):
+      put(q, g, (at :~ List)[0], (at :~ List)[1])
+  multi_callout(~on: probe, ~place: marker,
+                ~at: [target] ++ (for List ([g, _] in others): g),
+                ~color: color, content, ~& kws)

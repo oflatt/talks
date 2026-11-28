@@ -1,0 +1,75 @@
+#lang rhombus/and_meta
+// The three candidates for the case study, from the report's table: what each
+// would optimize, what speaks for it, and what speaks against.
+//
+// Three columns. A column arrives as its mark, its name and its scope; then a
+// press for the point in its favour and a press for the point against.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
+  "theme.rhm" open
+  "slidehelpers/write.rhm".written_shape
+  pict as pc
+  draw
+
+export:
+  slide_cases
+
+def col_mid = [330.0, 960.0, 1590.0]
+def mark_h = 190.0
+def mark_y = 90.0
+def name_y = 300.0
+def scope_y = 400.0
+def for_y = 580.0
+def against_y = 760.0
+
+fun mark(file :: String, w :: Real, h :: Real) :: pc.Pict:
+  as_pict(image_pict(media(file), w * mark_h / h, mark_h))
+// NetKAT has no mark of its own: its name, in a box the height of the others
+def netkat_mark:
+  def w = 330.0
+  pc.overlay(written_shape(rounded_path(w, mark_h, 26.0), ~width: w, ~height: mark_h,
+                           ~fill: draw.Color(245, 245, 245), ~line: draw.Color(60, 60, 60),
+                           ~line_width: 3.0),
+             code_text("NetKAT", ~size: 64.0, ~arrive: #'pop))
+
+fun centred_at(p :: pc.Pict, cx :: Real, y :: Real) :: List: [p, cx - p.width / 2, y]
+fun lines_of(rows :~ List, ~size: size :: Real = 40.0) :: pc.Pict:
+  pc.stack(~sep: 4.0, ~horiz: #'center,
+           & for List (s in rows): prose_text(s, ~size: size, ~arrive: #'pop))
+fun point(rows :~ List, color) :: pc.Pict:
+  make_bubble(~color: color, ~padding: 20.0,
+              pc.stack(~sep: 4.0, ~horiz: #'center,
+                       & for List (s in rows): prose_text(s, ~size: 36.0, ~bold: #true)))
+
+// one candidate: `[mark, name, scope, for, against]`
+def candidates:
+  [[mark("compcert.png", 460.0, 460.0), "CompCert",
+    ["arithmetic and memory", "in RTL basic blocks"],
+    ["effects in a", "verified compiler"], ["needs a Rocq", "checker"]],
+   [netkat_mark, "NetKAT",
+    ["simplify packet-", "processing policies"],
+    ["equational theory,", "KATch benchmarks"], ["no effect-safe", "extraction"]],
+   [mark("image18.png", 264.568, 264.568), "Luminal",
+    ["an effectful", "tensor-IR pass"],
+    ["already built", "on egglog"], ["floating-point", "semantics"]]]
+
+fun slide_cases():
+  def page = page_canvas()
+  def steps:
+    List.append(
+      & for List ([m :: pc.Pict, name, scope, pro, con] in candidates, i in 0..):
+          def cx = col_mid[i]
+          [{ [#'mark, i]: centred_at(m, cx, mark_y),
+             [#'name, i]: centred_at(prose_text(name, ~size: 60.0, ~bold: #true, ~arrive: #'pop),
+                                     cx, name_y),
+             [#'scope, i]: centred_at(lines_of(scope), cx, scope_y) },
+           { [#'for, i]: centred_at(point(pro, talk_green), cx, for_y) },
+           { [#'against, i]: centred_at(point(con, talk_red), cx, against_y) }])
+  def (frames, _):
+    for values(acc :~ List = [Frame()], sofar :~ Map = {}) (step :~ Map in steps):
+      def now = sofar ++ step
+      values(acc ++ [Frame(~picts: now)], now)
+  magic_slide(page, frames)

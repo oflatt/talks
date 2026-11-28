@@ -1,0 +1,42 @@
+#lang rhombus
+// Copy this to talk.rhm for a new deck. No Eggcc content modules are imported.
+import:
+  "slidehelpers/deckstyle.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
+  pict as pc
+
+export:
+  all_slides
+  slide_width
+  slide_height
+
+fun introduction():
+  def page = titled("A new talk")
+  def message = make_bubble(prose([["Start with one idea.", #'bold]]))
+  reveal(page, put(blank_slide, message, 160.0, 300.0))
+
+fun moving_picture():
+  def page = titled("Keep the picture; change the idea")
+  def a = make_bubble(prose([["An idea", #'bold]]))
+  def b = make_bubble(~color: talk_green, prose([["A result", #'bold]]))
+  def said = bubble_at(b, ~spot: [1040.0, 420.0], ~body: [1100.0, 680.0],
+                       ~content: prose([["Explain what changed.", #'plain]]))
+  fun wire(layer :: pc.Pict, edges :: List, at :: Map):
+    arrows(~on: layer, for List ([from, to] in edges): [at[from], at[to]])
+  def first = { #'a: [a, 260.0, 420.0] }
+  def both = { #'a: [a, 500.0, 420.0], #'b: [b, 1040.0, 420.0] }
+  def frames:
+    [Frame(), Frame(~picts: first),
+     Frame(~picts: both, ~edges: [[#'a, #'b]]),
+     Frame(~picts: both ++ { #'note: [said, 0.0, 0.0, band_above] },
+           ~edges: [[#'a, #'b]])]
+  magic_slide(page, frames, ~wire: wire)
+
+def all_slides = [introduction, moving_picture]
+
+module main:
+  import: "slidehelpers/glide/show.rhm" open
+  set_slide_numbers(#true)
+  set_transitions(#'down)
+  show_slides(all_slides, ~width: slide_width, ~height: slide_height)

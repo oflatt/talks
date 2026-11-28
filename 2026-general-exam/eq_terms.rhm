@@ -1,0 +1,169 @@
+#lang rhombus/and_meta
+// Back to the running example: what its dashed lines become when equality stops
+// being built in.
+//
+// The slide opens on the program and the e-graph the first example ended on. The
+// program steps aside into the corner and the graph spreads out, so that there is
+// room between two equal terms. Then each dashed line becomes an `Eq` term, a node
+// like any other with the two terms as its children. `Eq` terms are a poor way to
+// store an equivalence relation, so they become `UF` terms: union-find links, each
+// from a term to the leader of its class.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
+  "theme.rhm" open
+  "egraph.rhm" open
+  "eggmath.rhm" open
+  "intro_example.rhm" open
+  pict as pc
+  draw
+
+export:
+  slide_eq_terms
+  equality_color
+  spread
+  spread_links
+  link_wire
+  link_node
+  leader_node
+
+// The colour of explicit equality: the pink of the architecture figure's stars.
+def equality_color = draw.Color(0xFF, 0x42, 0xA1)
+def equality_hex = "FF42A1"
+def operand_grey = draw.Color(120, 120, 120)
+
+// ------------------------------------------------------------------ the layout
+// The graph with room in it. The two classes are two rows: `a` and the division on
+// top, the two multiplications and their shifts below, each row with a gap between
+// neighbours wide enough for a node. Nothing crosses.
+def spread :~ Map:
+  { #'a: [780.0, 170.0], #'div: [1380.0, 170.0],
+    #'shl_in: [420.0, 500.0], #'mul_in: [780.0, 500.0],
+    #'mul_out: [1380.0, 500.0], #'shl_out: [1740.0, 500.0],
+    #'two: [1240.0, 380.0], #'one: [1080.0, 820.0] }
+// On this slide the graph stands lower than `spread` has it: the program in the
+// corner is then large enough to read, and clear of the arrow that climbs to `a`.
+def graph_drop = 80.0
+fun dropped_layout(layout :~ Map) :: Map:
+  for values(m :~ Map = {}) (key in layout.keys()):
+    def [x :: Real, y :: Real] = layout[key]
+    m ++ { key: [x, y + graph_drop] }
+def spread_here :~ Map = dropped_layout(spread)
+// where the node between two equal terms goes
+def between :~ Map:
+  dropped_layout({ #'eq_a: [1080.0, 170.0], #'eq_in: [600.0, 500.0],
+                   #'eq_mid: [1080.0, 500.0], #'eq_out: [1560.0, 500.0] })
+
+// An `Eq` or a `UF` term.
+fun link_node(label :: String) :: pc.Pict:
+  graph_node(~width: 96.0, ~height: 80.0, ~adj: "30640", ~line: equality_hex,
+             ~line_width: 4.0, ~label: node_label(label, ~size: 40.0))
+// a term that leads its class, filled gold
+fun leader_node(label :: String, ~leaf: leaf :: Boolean = #false) :: pc.Pict:
+  graph_node(~width: (if leaf | 88.0 | 124.0), ~height: 88.0, ~adj: "30640",
+             ~line: "000000", ~line_width: 4.0, ~fill: node_match,
+             ~label: node_label(label, ~size: 44.0))
+
+// The four equalities: which dashed line each was, the node that replaces it, and
+// the two terms it joins. As a union-find link the first of the two is the term
+// and the second its leader.
+def links:
+  [[#'eq_a, #'eq_rule2, #'div, #'a],
+   [#'eq_in, #'eq_rule1, #'shl_in, #'mul_in],
+   [#'eq_out, #'eq_rule1, #'shl_out, #'mul_out],
+   [#'eq_mid, #'eq_congruence, #'mul_out, #'mul_in]]
+fun dashed_of([key, kind, from, to]) :: List: [kind, from, to]
+fun arrows_of([key, kind, from, to]) :: List: [[#'link, key, from], [#'link, key, to]]
+// As union-find links, every one of them points at its class's leader. Only the
+// outer shift's has to change: its leader is the inner multiplication, two terms
+// away, so its arrow goes under the row.
+def spread_links:
+  [[#'link, #'eq_a, #'div], [#'link, #'eq_a, #'a],
+   [#'link, #'eq_in, #'shl_in], [#'link, #'eq_in, #'mul_in],
+   [#'link, #'eq_mid, #'mul_out], [#'link, #'eq_mid, #'mul_in],
+   [#'link, #'eq_out, #'shl_out], [#'link_under, #'eq_out, #'mul_in]]
+
+// The graph's edges, with the operand arrows in grey once equality is what the
+// slide is about.
+fun link_wire(~operands: operands = "black"):
+  fun (layer :: pc.Pict, es :~ List, at :~ Map) :: pc.Pict:
+    def drawn = intro_wire(layer, (for List (e :~ List in es): skip_when e[0] == #'op; e), at)
+    for values(q :~ pc.Pict = drawn) (e :~ List in es):
+      match e[0]
+      | #'op: arrow(~on: q, at[e[1]], at[e[2]], ~color: operands, ~line_width: 3)
+      | #'link: arrow(~on: q, at[e[1]], at[e[2]], ~color: equality_color, ~line_width: 4)
+      | #'link_under:
+          arrow(~on: q, at[e[1]], at[e[2]], ~color: equality_color, ~line_width: 4,
+                ~bend: -0.5)
+      | ~else: q
+
+fun slide_eq_terms():
+  def page = page_canvas()
+  def g :~ Map = intro_graph
+  def nodes :~ Map = g[#'nodes]
+  def keys = nodes.keys()
+  fun placed(layout :~ Map, drawn :~ Map) :: Map:
+    for values(m :~ Map = {}) (key in keys):
+      def [cx, cy] = layout[key]
+      m ++ { key: centred(drawn[key], cx, cy) }
+  def op_edges:
+    for List (e :~ List in (g[#'term_edges] :~ List) ++ g[#'shl_in_edges] ++ g[#'shl_out_edges]):
+      keep_when e[0] == #'op
+      e
+  def all_dashed = for List (l in links): dashed_of(l)
+
+  // the program, as the first example left it, and smaller in the corner
+  def prog :~ Map = intro_program
+  def full_program :~ Map = prog[#'insert] ++ prog[#'rule1] ++ prog[#'rule2] ++ prog[#'schedule]
+  def corner_scale = 0.72
+  def corner_program:
+    for values(m :~ Map = {}) (key in full_program.keys()):
+      def [p :: pc.Pict, x :: Real, y :: Real] = full_program[key]
+      m ++ { key: [p.scale(corner_scale), 60.0 + (x - 70.0) * corner_scale,
+                   70.0 + (y - 300.0) * corner_scale] }
+
+  // the pieces of each stage
+  def start = Frame(~picts: full_program ++ placed(g[#'folded], nodes), ~edges: op_edges ++ all_dashed)
+  def apart = corner_program ++ placed(spread_here, nodes)
+  def explicit:
+    bubble_at(link_node("Eq"), ~spot: [between[#'eq_in][0] - 48.0, between[#'eq_in][1] - 40.0],
+              ~body: [80.0, 690.0 + graph_drop],
+              ~content: prose_stack([[["equality edges become", #'bold]],
+                                     [["explicit terms", #'bold]]]))
+  def poor:
+    bubble_at(link_node("Eq"), ~spot: [between[#'eq_out][0] - 48.0, between[#'eq_out][1] - 40.0],
+              ~body: [1390.0, 720.0 + graph_drop], ~color: talk_red,
+              ~content: prose([["Eq terms are inefficient", #'bold]]))
+  def said = { #'explicit: [explicit, 0.0, 0.0, band_callout] }
+  def said_twice = said ++ { #'poor: [poor, 0.0, 0.0, band_callout] }
+  fun eq_nodes(n :: Int, label :: String) :: Map:
+    for values(m :~ Map = {}) (l :~ List in links.take(n)):
+      def [cx, cy] = between[l[0]]
+      m ++ { l[0]: centred(link_node(label), cx, cy) }
+  fun eq_edges(n :: Int) :: List:
+    List.append(& for List (l in links.take(n)): arrows_of(l))
+      ++ (for List (l in links.drop(n)): dashed_of(l))
+  // one press per dashed line: it goes, and an `Eq` term stands in its place
+  def turning:
+    for List (n in 1..5):
+      Frame(~picts: apart ++ said ++ eq_nodes(n, "Eq"), ~edges: op_edges ++ eq_edges(n))
+  // as union-find links: the same nodes renamed, and each class's leader marked
+  def led:
+    nodes ++ { #'a: leader_node("a", ~leaf: #true), #'mul_in: leader_node("Mul") }
+  def uf_nodes = eq_nodes(4, "UF")
+  magic_slide(
+    page,
+    [start,
+     // the program steps aside, and the graph makes room
+     Frame(~picts: apart, ~edges: op_edges ++ all_dashed),
+     Frame(~picts: apart ++ said, ~edges: op_edges ++ all_dashed)]
+      ++ turning
+      ++ [Frame(~picts: apart ++ said_twice ++ eq_nodes(4, "Eq"), ~edges: op_edges ++ eq_edges(4)),
+          Frame(~picts: corner_program ++ placed(spread_here, led) ++ said_twice ++ uf_nodes,
+                ~edges: op_edges ++ eq_edges(4)),
+          Frame(~picts: corner_program ++ placed(spread_here, led) ++ said_twice ++ uf_nodes,
+                ~edges: op_edges ++ spread_links)],
+    ~wire: link_wire(~operands: operand_grey),
+    ~extent_of: fun (i): if i == 1 | 1.5 | 1.0)

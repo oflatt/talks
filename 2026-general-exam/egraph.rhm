@@ -1,0 +1,259 @@
+#lang rhombus/and_meta
+// How an e-graph is drawn: a node, the tube round a class, the dashed line that
+// says two things are equal, the arrow from a node to what it is built from, and
+// the gold chip that marks a rule variable as bound.
+//
+// Nothing here knows *which* e-graph. The `update` example's own graph is in
+// `chain.rhm` and the SAT reduction's is in `reduction.rhm`; both draw themselves
+// out of this.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "theme.rhm" open
+  "slidehelpers/write.rhm" open
+  pict as pc
+  draw
+
+export:
+  chain_wire
+  chip_at
+  chip_line_color
+  eclass_alpha
+  eclass_grey
+  eclass_pad
+  eclass_region
+  eclass_solid
+  eclass_tube
+  eq_line
+  graph_node
+  hex_color
+  node_label
+  node_middle
+  walk_arrow
+
+// One edge, border to border, with an arrowhead at the end that says what the
+// node contains. There used to be two other kinds -- one that came up under the
+// row it pointed into, one that bowed around a box in the way -- and the layout
+// solver made both unnecessary: an edge that has to dodge something is a layout
+// that has not been solved.
+fun chain_wire(q :: pc.Pict, n :~ Map, es :~ List,
+               ~color: color = "black", ~line_width: lw :: Real = 4,
+               ~dash: dash :: Boolean = #false) :~ pc.Pict:
+  for values(acc :~ pc.Pict = q) (e :~ List in es):
+    arrow(~on: acc, n[e[0]], n[e[1]], ~color: color, ~line_width: lw,
+          ~line_style: if dash | #'short_dash | #'solid)
+
+// A node of an e-graph: a rounded box with a label in the middle. Both graphs in
+// the deck draw their nodes with this, which is what lets a node picked by
+// extraction be drawn as *the same node with a green background* -- a ring is a
+// second thing laid on top, and a translucent wash over the box tints the label
+// along with it.
+//
+// The fills and the stateful blue are in `palette.rhm`, re-exported by the theme.
+
+
+// The runtime's `hex` builds the runtime's own colour, which is not the one the
+// drawing library takes; a six-digit fill written for `shape_pict` has to be read
+// again to paint with it directly. `draw.Color` of a string is a colour *name*, and
+// an unknown name is black.
+fun hex_color(h :: String) :: draw.Color:
+  fun part(i :: Int) :: Int: String.to_number(h.substring(i, i + 2), ~radix: 16)
+  draw.Color(part(0), part(2), part(4))
+
+// A node's label: the term it stands for, in the notation face, with an optional
+// subscript. The subscript is as Keynote set it: 58% of the size, its baseline 6% of
+// the size below the line's. A pict's baseline is measured up from its bottom, so
+// trimming that much off the digit's bottom is what lowers it.
+// a Greek letter is set in the maths face, as the code sets its ωs
+fun greek_letter(s :: String) :: Boolean:
+  s.length() > 0 && (Char.to_int(s[0]) >= 0x370 && Char.to_int(s[0]) <= 0x3FF)
+fun node_label(s :: String, ~sub: sub :: maybe(String) = #false,
+               ~size: size :: Real = 40.0) :: pc.Pict:
+  def face = draw.Font(~in_pixels: #true, ~name: (if greek_letter(s) | math_font | node_font), ~size: size)
+  def main = written_text(s, ~font: face)
+  if sub
+  | def below = written_text(sub, ~font: face with (size = 0.58 * size))
+    pc.beside(~vert: #'baseline, main, below.pad(~bottom: -0.06 * size))
+  | main
+
+// A node of an e-graph: a rounded box drawn from its path, so that a press can
+// write it, with its label in the middle. `~fill2` gives it a second fill over the
+// part of it right of `~split`, for a class the DP has stored two statewalks for:
+// one box in two colours, rather than two boxes or a mark laid on top.
+fun graph_node(~width: w :: Real, ~height: h :: Real, ~adj: adj :: String,
+               ~line: line :: String, ~line_width: lw :: Real,
+               ~fill: fill :: String = node_white,
+               ~fill2: fill2 :: maybe(String) = #false,
+               ~split: split :: Real = 0.5,
+               ~label: label :: maybe(pc.Pict) = #false) :: pc.Pict:
+  def r = (String.to_number(adj) :~ Real) / 100000.0 * math.min(w, h)
+  def path = rounded_path(w, h, r)
+  // two colours: the fill, and the far side painted again through a window cut
+  // where the split falls, both at whatever opacity the writer has got the fill to
+  def paint:
+    if fill2
+    | fun (target :: draw.DC, dx, dy, alpha :: Real):
+        target.pen := draw.Pen.none
+        target.brush := draw.Brush(~color: hex_color(fill) with (alpha = alpha))
+        target.path(path, ~dx: dx, ~dy: dy)
+        def was = target.clipping_region
+        def window = draw.Region()
+        window.rectangle([dx + w * split, dy, w * (1 - split), h])
+        target.clipping_region := window
+        target.brush := draw.Brush(~color: hex_color(fill2) with (alpha = alpha))
+        target.path(path, ~dx: dx, ~dy: dy)
+        target.clipping_region := was
+    | #false
+  def box = written_shape(path, ~width: w, ~height: h,
+                          ~fill: if fill2 | #false | hex_color(fill),
+                          ~line: hex_color(line), ~line_width: lw, ~paint: paint)
+  // how round its corners are, as a share of the shorter side, for an arrow to aim
+  // at its border rather than at the box round it
+  (if label | pc.overlay(box, label) | box).set_metadata({ #'corner: r / math.min(w, h) })
+
+// The pointer that walks an extraction down a graph, a press per class, in the
+// blue the bubbles are drawn in. Both extraction walks use it, so a press means
+// the same thing on either slide; each says where to put it, since the two graphs
+// leave the room for it in different places.
+// It is the `rightArrow` preset Keynote drew, redrawn as a path: the shaft 45% of
+// the height, the head 60% of the shorter side long.
+def walk_hex = "2684EB"                       // `talk_blue`, as the runtime spells it
+fun walk_arrow(~facing: facing :: String = "rightArrow",
+               ~width: w :: Real = 80.0, ~height: h :: Real = 34.0) :: pc.Pict:
+  def head = 0.6 * math.min(w, h) / w
+  written_shape(arrow_path(w, h, ~head: head, ~shaft: 0.45,
+                           ~facing: if facing == "leftArrow" | #'left | #'right),
+                ~width: w, ~height: h, ~fill: hex_color(walk_hex))
+
+
+
+// Nodes marked as sharing an e-class: a ring around each, in the class's own
+// colour, drawn over the picture.
+//
+// A ring rather than a filled capsule, and over rather than under. Under is
+// invisible: a slide carries its own white background, so anything behind it is
+// behind that too. Over, a translucent fill would tint the node's border and
+// label -- the state boxes are already blue -- while a ring outside the box
+// leaves both alone and still reads as one thing enclosing another, which is what
+// an e-class is.
+// An e-class whose members are apart, drawn the way the background slide draws
+// one: a translucent grey region round the nodes it holds, with a dashed line
+// between them saying they are the same value.
+//
+// The region is a tube: one wide round-capped stroke along the very curve the
+// dashed line runs down, so the two agree from end to end by construction. Drawn
+// instead as two padded boxes joined by a bar, they do not: the dashed line
+// between two nodes that are neither in a column nor in a row has to bend round
+// whatever stands between them, and a bar does not bend, so the line leaves the
+// region at the corner. One stroke also means the region is an even wash rather
+// than darker where two translucent pieces of it overlap.
+def eclass_pad = 12.0
+// The grey a class is drawn in, and the same grey with nothing taken off it. Two
+// translucent pieces that overlap show their overlap as a darker patch, so a region
+// built out of more than one piece is drawn in the flat colour and faded once.
+def eclass_alpha = 0.3
+def eclass_solid = draw.Color(146, 146, 146)
+def eclass_grey = draw.Color(146, 146, 146, eclass_alpha)
+def eclass_width = 64.0 + 2 * eclass_pad     // a node, plus its padding
+fun eclass_tube(p :: pc.Pict, from :: List, c1 :: List, c2 :: List, to :: List,
+                // the dashed line down the middle of the tube, or `#false` for the
+                // wash on its own -- which is what a class wants when the rule that
+                // made it turns its own `→` into that line
+                ~dash: dash_color = #false,
+                // how fat the tube is: a node, plus its padding, and a slide whose
+                // nodes are bigger says so
+                ~thickness: thickness :: Real = eclass_width,
+                // How the tube ends. A round cap stops in a dome, which leaves the
+                // corners of a square node at the end of the tube outside it; a
+                // projecting one ends square, half a thickness past the middle of
+                // that node, which is exactly the rectangle `region` would draw
+                // round it.
+                ~cap: cap :: draw.Pen.Cap = #'round,
+                // Draw the tube in the flat grey and fade the whole layer once at
+                // the end -- `p` included, so that a caller which has already laid
+                // other pieces of the same class on it gets one even grey rather
+                // than a darker patch wherever two of them overlap.
+                ~solid: solid :: Boolean = #false,
+                ~width: w :: Real = slide_width,
+                ~height: h :: Real = slide_height) :: pc.Pict:
+  def path = draw.Path()
+  path.move_to(from)
+  path.curve_to(c1, c2, to)
+  // a stroke along the curve, which a press writes by running the pen down it
+  fun stroked(pen :: draw.Pen) :: pc.Pict:
+    written_stroke(path, ~width: w, ~height: h, ~pen: pen)
+  let p = put(p, stroked(draw.Pen(~color: (if solid | eclass_solid | eclass_grey),
+                                  ~width: thickness, ~cap: cap)),
+              0.0, 0.0)
+  let p = if solid | (p :~ pc.Pict).alpha(eclass_alpha, ~composite: #true) | p
+  // `#'show_dash` is this enum's spelling of the short dash the other equivalence
+  // lines are drawn with; there is no `#'short_dash` in it.
+  if dash_color == #false
+  | p
+  | put(p, stroked(draw.Pen(~color: dash_color, ~width: 4, ~style: #'show_dash)),
+        0.0, 0.0)
+
+// One of those dashed lines on its own, as a pict with a place of its own: what a
+// rule's `→` turns into when the rule fires. Cropped to what it draws, so the press
+// that turns the one into the other is a move and not a fade in place.
+fun eq_line(from :: List, c1 :: List, c2 :: List, to :: List, ~dash: dash_color) :: List:
+  def pad = 12.0
+  def xs = [from[0], c1[0], c2[0], to[0]]
+  def ys = [from[1], c1[1], c2[1], to[1]]
+  def left = (for values(m :~ Real = xs[0]) (v in xs): math.min(m, v)) - pad
+  def top = (for values(m :~ Real = ys[0]) (v in ys): math.min(m, v)) - pad
+  def right = (for values(m :~ Real = xs[0]) (v in xs): math.max(m, v)) + pad
+  def bottom = (for values(m :~ Real = ys[0]) (v in ys): math.max(m, v)) + pad
+  fun local(q :~ List) :: List: [q[0] - left, q[1] - top]
+  [eclass_tube(pc.blank(~width: right - left, ~height: bottom - top),
+               local(from), local(c1), local(c2), local(to),
+               ~dash: dash_color, ~thickness: 0.0,
+               ~width: right - left, ~height: bottom - top),
+   left, top]
+
+// The middle of a node placed at (x, y), which is where a tube through it runs.
+fun node_middle(node, x :: Real, y :: Real) :: List:
+  def q :~ pc.Pict = as_pict(node)
+  [x + q.width / 2, y + q.height / 2]
+
+// The region for a class whose members are apart, as a pict with a place of its
+// own rather than as a drawing on a slide-sized layer. That is what lets the
+// equality in the rule box fly out and *become* the region: a press interpolates
+// one position per key, so the thing arriving has to have a position to arrive at.
+// `~thickness` is the tube's, for a graph whose nodes are not the usual size.
+fun eclass_region(from :~ List, to :~ List, ~dash: dash,
+                  ~thickness: thickness :: Real = eclass_width) :: List:
+  def pad = thickness / 2 + 6.0
+  def left = math.min(from[0], to[0]) - pad
+  def top = math.min(from[1], to[1]) - pad
+  def here = [from[0] - left, from[1] - top]
+  def there = [to[0] - left, to[1] - top]
+  [eclass_tube(pc.blank(~width: math.abs(from[0] - to[0]) + 2 * pad,
+                        ~height: math.abs(from[1] - to[1]) + 2 * pad),
+               here, here, there, there, ~dash: dash, ~thickness: thickness,
+               ~width: math.abs(from[0] - to[0]) + 2 * pad,
+               ~height: math.abs(from[1] - to[1]) + 2 * pad),
+   left, top]
+
+// A variable of the rule, marked as bound: the words in a gold box a little bigger
+// than they are, laid over the rule's own text.
+def chip_pad = 4.0
+def chip_line = "9A6B00"
+// the same colour for a line rather than a fill: `hex` builds the runtime's colour,
+// which is not the one `arrow` takes
+def chip_line_color = draw.Color(0x9A, 0x6B, 0x00)
+fun chip_at(piece :: pc.Pict, x :: Real, y :: Real,
+            ~lit: lit :: Boolean, ~band: band :: Int) :: List:
+  if lit
+  | [gold_chip(piece), x - chip_pad, y - chip_pad, band]
+  | [piece, x, y, band]
+
+fun gold_chip(p :: pc.Pict) :: pc.Pict:
+  def w = p.width + 2 * chip_pad
+  def h = p.height + 2 * chip_pad
+  pc.overlay(written_shape(rounded_path(w, h, 0.2 * math.min(w, h)),
+                           ~width: w, ~height: h,
+                           ~fill: hex_color(node_match), ~line: hex_color(chip_line),
+                           ~line_width: 1.0),
+             p)

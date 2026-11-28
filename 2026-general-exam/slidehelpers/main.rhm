@@ -1,0 +1,21 @@
+#lang rhombus
+// Public helpers. Copy this folder as a unit; every local dependency stays inside it.
+import:
+  "style.rhm"
+  "bubbles.rhm"
+  "arrows.rhm"
+  "outline.rhm"
+  "layout.rhm"
+  "write.rhm"
+
+export:
+  all_from(.style)
+  all_from(.bubbles)
+  all_from(.arrows)
+  all_from(.outline)
+  all_from(.layout)
+  write.clamp01
+  write.lerp
+  write.smooth
+
+// See README.md for imports, the page preset, and how to copy this folder.

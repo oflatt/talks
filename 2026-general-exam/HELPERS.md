@@ -1,0 +1,323 @@
+# Building a talk with these helpers
+
+The deck is a Rhombus program: every slide is a `pict` that animates, shown by
+`show_slides` in `slidehelpers/glide/show.rhm`. This is the vocabulary the slides are written in, and
+the few facts about the show that the vocabulary rests on. Files: `slidehelpers/deckstyle.rhm`
+(the reusable page, faces and prose), `theme.rhm` (Eggcc sections and artwork),
+`palette.rhm` (Eggcc graph meanings), `slidehelpers/main.rhm` (the public entry point
+for bubbles, arrows, outlines and layout),
+`slidehelpers/write.rhm` + `slidehelpers/ink.rhm` (how things arrive),
+`slidehelpers/magicmove.rhm` (presses over keyed
+scenes), `egraph.rhm` (nodes, classes, edges).
+
+## 1. Presses, pages and the show
+
+A pict's **epochs are the presses**. Epoch 0 is what the slide opens on; each later
+epoch plays on a press and its end is where the slide rests. `pc.switch(a, b, c)`
+concatenates epochs; `pc.switch(..., ~join: #'splice)` merges the epochs it joins
+into one press (extents add) -- how four small moves become one gesture.
+
+Things the show (glide `staged.rhm`) does for you, so do not code around them:
+
+- **A still followed by an animation that starts on it is one page.** Slideshow
+  would page both; glide splices the still away. Open a slide on `Frame()` or a
+  bare canvas and write everything on presses -- the common pattern.
+- **A slide whose last epoch animates is held** for one more press, so its last
+  picture is seen at rest. Do not add your own `sustain`.
+- **Hand-overs are cuts.** If a slide comes to rest on the picture the next slide
+  opens with, glide drops the hold, cuts to the next slide, and the closing
+  animation is the press that moves on. The dividers and the workflow → big-space
+  handoff work this way; nothing is declared. "The same picture" is a pixel
+  compare (`looks_same` in `slidehelpers/glide/staged.rhm`, colour bytes of every eighth
+  pixel, a budget of 24), so the next slide's first frame must draw the shared
+  ink *once* -- a copy laid over it, or a mark, is a difference and costs the cut.
+- **Pans** otherwise: `set_transitions(#'down)` in `talk.rhm`; a slide asks for its
+  own with `p.epoch_set_metadata(0, p.epoch_metadata(0) ++ { #'transition: #'right })`
+  (`#'left`, `#'up`, `#'down`, `#'none`).
+- `racket talk.rhm --skip 20` starts at slide 21 without building the twenty
+  before; `make`, `make show SKIP=20`, `make frames`, `make check` (below).
+
+## 2. A slide
+
+```rhombus
+fun slide_thing():
+  def page = titled("Case Study: eggcc")   // white page + title
+  def bubble = put(blank_slide, make_bubble(prose([["Questions?", #'bold]])), 1280.0, 130.0)
+  reveal(page, bubble)                    // one press, using the bubble's arrival
+```
+
+- Coordinates are the slide's, 1920 × 1080. `put(base, p, x, y)` places a pict by
+  its top-left; `blank_slide` is a transparent layer that size; `page_canvas()` a
+  white one; `title_text(s)`, `title_x`, `title_y` are the title on its own and
+  where `titled` puts it.
+- `reveal(base, extra)` adds one press that brings `extra` on the way it wants to
+  arrive (section 3). `staged(canvas, [layer, ...])` chains those, a press a layer.
+  Several things in one press, one after another and overlapping -- a grid of logos
+  -- is one layer with all of them on it: `write` staggers a layer's parts in the
+  order they were put down (slide_2 in `opening.rhm`).
+  Layers align at the top-left by default, with the base's bounds retained;
+  `~horiz`/`~vert` can request another alignment. `fade_in` remains an alias.
+- `titled(title)` needs only the title. `~at: [x, y]` positions its ink directly.
+  The old `~box`/`~nudge` coordinate convention still works; `~tag` is accepted
+  for old sources but has never changed the returned pict.
+- Anything from the runtime in `slidehelpers/glide/` (`slide_canvas`, `image_pict`, `textbox`) is a Racket
+  pict; `as_pict` crosses it over. `pc.animate(~extent: secs, fun (t): ...)` is a
+  hand-rolled press; keep `~bend: fun (x): x` when you time things inside it.
+- A camera move is such a press: draw the picture scaled by `s` about a point, a
+  scene point `q` landing at `(q - c) * s + c'`, and put anything that travels through
+  the same transform (`slide_40`'s way into the e-graph in `workflow.rhm`). Keep the
+  frame's box the slide's -- `put(...).refocus(page)` after each placement, `.clip()`
+  at the end -- since a thing placed part way off the slide grows the box.
+- A hand-rolled press can play magic presses inside it: `magic_press(...)` is a
+  one-epoch pict, so `press.snapshot(0, u)` is its picture at `u`, and a run of them
+  sampled in turn comes on in the order you chose rather than the order a frame's map
+  holds its keys (the three steps landing at the end of `slide_40`'s zoom). Two slides
+  that must draw one picture the same -- so the show cuts between them -- share it
+  from a module of its own (`steps.rhm`).
+
+## 3. How things arrive
+
+Every piece of text or shape carries an *arrival*, and `write(p)` plays a pict's
+parts in tree order, each its own way, overlapping. Three arrivals:
+
+| arrival | for | how |
+|---|---|---|
+| `#'write` | sentences in bubbles, equations, e-node labels, rules | traced letter by letter, shells outlined then filled |
+| `#'pop` | big short labels (captions over a picture, stage names, code lines) | grows in from below with a small overshoot |
+| `#'fade` | titles, the box round a block of code | fades where it stands |
+
+- `prose_text(s, ~size, ~bold, ~italic, ~color, ~arrive)`, `code_text(...)`,
+  `math_text(...)`: all deck text goes through these. `prose([["bold", #'bold], [" plain", #'plain]])`
+  and `prose_stack(rows)` set a bubble's sentence. `frame_box(w, h)` fades by
+  default; `~arrive: #'write` traces it. `~radius` is pixels, or a fraction of the
+  shorter side when negative; `~rounded` still accepts legacy OOXML units.
+- Any pict can be tagged: `popped(p)`, `faded(p)`, `already(p)` (a copy laid over
+  ink that is already there -- it is simply present at the end of the press, not
+  redrawn), `remains(p)` (what a moving copy leaves behind -- present from the
+  press's first instant; launder it if it is built from the picts that are moving,
+  or the edges' `Find` sees them twice). Shapes: `written_shape(path, ~width, ~height, ~fill, ~line, ...)`,
+  `written_stroke(path, ~pen)`; `rounded_path(w, h, r)`. Outlines are traced at a
+  hand's pace -- quick along straights, slow round corners -- letters at a constant one.
+- Pace lives in `write.rhm`: `write_pace` (0.5 s per unit of weight), `unwrite_pace`
+  (an unwrite takes half a write), `write_span` (past it a picture's parts start
+  closer together instead of taking longer, so nothing writes for more than ~2 s).
+  A press that writes takes what its writing asks for; `extent_for(writer(p).total)`
+  is that number if you need it for your own `animate`.
+- `unwrite(p)`, `rewrite_between(a, b)` (unwrite then write when the words differ),
+  `writer(p).frame(n)` for driving a write by hand -- as the update slide swaps two
+  bubbles under a `magic_move`.
+
+## 4. Bubbles and arrows
+
+- `make_bubble(~color, ~padding, ~width, ~height, child, ...)`: pale fill,
+  saturated border, 24-pixel padding; written, the shell is traced and filled and then the words pop
+  in. `~text: #'write` writes the words out instead, for a bubble whose words are
+  the point; `callout`, `multi_callout` and `make_arrow` take the same keyword.
+  `make_arrow(...)` the same as a fat arrow; `make_gear(~size, ~teeth)`.
+- `callout(~on, ~at: Find, ~spike: #'n/#'s/#'e/#'w, content)` pins a bubble to a
+  point. `multi_callout(~on, ~at: [targets], ~place: marker, content)` reaches
+  several targets from one body, each spike leaving the side that faces its target.
+  `bubble_at(node, ~spot: [x, y], ~body: [bx, by], ~color, ~content)` is the
+  slide-sized form for magic frames: the body's corner goes at `~body`, the spike
+  finds the node at `~spot`. It defaults to blue and 18-pixel padding, accepts
+  `~also: [[pict, [x, y]], ...]`, and forwards options such as `~text` and `~padding`.
+  `callout_at(canvas, node, ...)` does the same on a canvas of any size, with
+  laundered ghost targets so the layer does not draw the nodes twice.
+- `arrow(~on, from, to, ~color, ~line_width, ~gap, ~shift, ~line_style, ~label, ~from_at, ~to_at)`
+  joins two picts already placed on `~on`, with a black 4-pixel line and 4-pixel
+  clearance at each end, border to border along the line of
+  centres, aiming at rounded corners when the node carries `#'corner` metadata
+  (`graph_node` does). `arrows(~on, [[a, b], ...])`. `arrow_morph(~on, ~t, ...)`
+  draws one arrow becoming another -- a rule's pointer becoming the node's edge.
+  An edge spec in a magic frame draws itself; an arrow that is a pict of its own
+  (an annotation beside the picture) is `drawn_arrow(~on, from, to, ...)`, which
+  `write` then draws from the tail with the head at the nib.
+- Colours: `talk_blue`, `talk_light_blue`, `talk_green`, `talk_red`, `pale(c)`;
+  the state parts of a graph are `keynote_blue` from Eggcc's `palette.rhm`.
+
+The defaults follow the actual Eggcc calls: most ordinary bubbles requested
+24-pixel padding, the graph connectors repeatedly requested width/clearance 4,
+every layer reveal selected top-left alignment, and every code frame selected a
+fade. The few roomier bubbles now explicitly request 30-pixel padding; touching
+connectors explicitly request `~gap: 0`. Text still writes by default, while
+bubble contents pop by default: these are different roles, and Eggcc uses both.
+Unused compact `callout` and labelled `make_arrow` retain their 14- and 20-pixel
+padding defaults rather than inferring a style from absent callers.
+
+## 5. Presses over a scene: magic frames
+
+For a picture of boxes and arrows, describe each press's *scene* and let
+`magic_slide` work out the motion:
+
+```rhombus
+Frame(~picts: { key: [pict, x, y] or [pict, x, y, band] }, ~edges: [[kind, from_key, to_key], ...])
+magic_slide(page, [Frame(), frame_1, frame_2, ...], ~wire: my_wire, ~edge_band: band_wires,
+            ~extent: 1.0, ~extent_of: fun (i): if i in quick | 0.4 | 1.0)
+```
+
+- A key in both frames is *the same thing*: it moves from the one place to the
+  other. Drawn differently in the two, it cross-fades in place (a node turning
+  green) -- unless its words changed, when it unwrites and rewrites, or it is a
+  bubble of the same kind, when the shell stays and the words are reworded. A key
+  only the new frame has arrives its own way (section 3); a key only the old one
+  has fades. `looks_same` stops a scene rebuilt per press from redrawing what did
+  not change, but build a pict once and reuse it where you can.
+- `band` orders drawing: `band_below` (class regions) < `band_nodes` (0) <
+  `band_wires` < `band_point` < `band_chip` < `band_callout` < `band_flight`
+  (from `theme.rhm`). Two things in one band have no order between them.
+- Edges are specs, not picts. `~wire: fun (layer, specs, at): ...` is called every
+  frame with ghosts of every pict where it is now and the picts by key, and draws
+  the specs it is for -- `chain_wire(layer, at, [[from, to]], ~color, ~line_width)`
+  is the usual body. Shared edges are solid; an edge only one frame has draws
+  itself (new) or fades (gone); `[#'morph, gone, new, t]` is a pointer becoming an
+  edge, or one edge changing: a gone and a new spec of the same kind between the
+  same two keys with a *number* after them (`[#'op_shift, from, to, 0.0]` becoming
+  `[..., -24.0]`) are handed to the wire as one morph, so an arrow that steps aside
+  slides rather than redraws. A spec with a colour after the keys is not paired.
+  `~under_wire`/`~under_band` is a second edge layer under the
+  picture; `~stage: fun (blank, a, b, t)` a layer that changes shape as the press runs.
+- `chain_press(page, a, b)` is one press on its own, for a slide that opens some
+  other way and carries on with frames; splice presses with `pc.switch(..., ~join: #'splice)`.
+
+## 6. E-graphs
+
+- `graph_node(~width, ~height, ~adj, ~line, ~line_width, ~fill, ~label: node_label("v", ~sub: "1"))`;
+  fills `node_white`, `node_green` (picked), `node_fork` (picked twice), `node_match`
+  (gold, just matched); `stateful_hex` for the blue border of a stateful node.
+- `eclass_region(from_mid, to_mid, ~dash: value_class | state_class)` returns
+  `[pict, x, y]` for a frame key: a grey tube with a dashed equality down it.
+  `eclass_tube` is the tube itself, `eq_line` just the dashed line (what a rule's
+  `→` turns into). `node_middle(node, x, y)`.
+- `walk_arrow()` is the pointer an extraction walk moves down a graph;
+  `gold_chip(p)` / `chip_at(...)` mark a rule variable as bound.
+
+## 7. Sections
+
+`sections` in `theme.rhm` names them. `divider(k, ~shots: section_shots, ~next: title)`
+is the outline slide: the list writes itself the first time and flies down out of
+the header after that; its second press puts the list away into the header **and
+writes the next slide's title** (pass that slide's exported title constant). Wrap
+each content slide in `in_section(k, slide)` for the header bar. The eggcc deck's
+`shots.rhm` cut a keepsake out of one slide per section with `crop_pict`; this deck
+passes no `~shots`.
+
+The reusable `outline_to_header` and `section_header` accept `~font` and
+`~palette` (a nonempty list of colors). Both capture the font for animation,
+and both must receive the same options for a seamless handoff. The first
+section defaults to an introduction; later sections unfold from the header.
+The spine creates one shared bar per gap, with no fixed section-count limit.
+Long outlines still need a canvas tall enough for their 172-pixel rows.
+
+## 8. Charts and data
+
+Draw with `pc.dc(fun (dc, dx, dy): ...)` and a knob per series (`perf_chart(~ours: t)`),
+then `pc.animate(~extent: 1.2, fun (t): scene(t))` per press. Numbers come from
+`plotdata.rhm`, which reads `profile.json` verbatim -- a copy of eggcc's
+`eggcc-submission-combined.json`; re-running the benchmarks is a file copy.
+
+## 9. Packaging
+
+Copy the entire `slidehelpers/` folder into the new talk directory. It contains
+all reusable code, the vendored runtime and the bundled fonts; its modules have
+no local dependencies outside the folder. Each talk keeps its own copy.
+
+Copy `starter.rhm` beside that folder as `talk.rhm` for a ready-to-edit example.
+The [folder's README](slidehelpers/README.md) also includes a minimal entry point.
+The new talk imports `slidehelpers/deckstyle.rhm` for the page and typography,
+and `slidehelpers/main.rhm` for drawing and layout.
+
+Optionally copy `Makefile`, `snapshot.rhm` and `verify.rhm` for building and
+checking the deck. Keep `starter.rhm` and `helpers-test.rhm` too if you want the
+`make starter` and `make test` targets.
+
+`make starter` runs the two-slide example here. Edit
+`slidehelpers/deckstyle.rhm` for fonts, dimensions and title placement, and
+`slidehelpers/style.rhm` for bubble colors and borders. Add section names and
+content in a new `theme.rhm` as needed. Eggcc's `palette.rhm`, `theme.rhm`,
+`egraph.rhm` and slide files are specific to this deck.
+
+The drawing runtime is in `slidehelpers/glide/`: what was the `glide-pptx`
+package, cut down to the modules this deck imports. The external requirements
+are a Rhombus snapshot, `slideshow-exe` for PDF export, and the fonts listed in
+[README.md](README.md). Bundled fonts are resolved relative to
+`slidehelpers/deckstyle.rhm`, independently of the working directory.
+
+## 10. Checking a change
+
+The helper cleanup was checked against commit `9e51474` on the 2026-10-12
+Rhombus snapshot: all 22 slides, 198 epochs, and 16,054 full-resolution frame
+samples matched exactly, including the runtime's playback samples. ARGB hashes,
+frame bounds, transition metadata and epoch extents were identical. `make check`
+reported no dead presses; the helper tests and an isolated copy of the starter
+also passed. These comparisons used the same runtime and fonts on both sides.
+The move into `slidehelpers/` passed the same 16,054-frame comparison. A copied
+folder and starter also rendered identically when launched from another working
+directory, with no Eggcc content modules present.
+
+- `make frames` writes every animated epoch at 0%, 25%, 50%, 75% and 100%,
+  including epoch 0, and every still once. `FRAMES=/tmp/before` selects the
+  directory. Each run also writes `manifest.tsv` with frame dimensions, SHA-256
+  hashes of the actual ARGB pixels, slide transition metadata and exact epoch
+  extents. Compare the manifests, not PNG compression or file timestamps.
+- For a strict refactor comparison, run the following before and after in the
+  same font/runtime environment, changing `FRAMES` to `/tmp/after` on the second
+  run, then `diff -u /tmp/before/manifest.tsv /tmp/after/manifest.tsv`:
+
+  ```sh
+  SNAPSHOT_SCALE=1 SNAPSHOT_FPS=60 SNAPSHOT_HASH_ONLY=1 make frames FRAMES=/tmp/before
+  ```
+
+  This hashes full-resolution frames every 1/60 second, both endpoints, and
+  every exact playback sample of the pinned Rhombus slideshow (20 steps per
+  second, rounded per epoch). It records the timing and bounds too. Finite
+  sampling does not prove equality at every real-valued animation time.
+  Omit `SNAPSHOT_HASH_ONLY` to retain PNGs. Optional one-based inclusive bounds
+  `SNAPSHOT_FROM`/`SNAPSHOT_TO` and `SNAPSHOT_EPOCH_FROM`/`SNAPSHOT_EPOCH_TO`
+  restrict a run to particular slides/epochs, useful for inspecting differences
+  or running independent render batches. Filenames use zero-based indices.
+- `make test` checks helper defaults, outline font capture, long outlines, old
+  coordinate compatibility, and the starter's rendered frames.
+- `make check` (`verify.rhm`) lists each slide's press durations and reports any
+  press whose end looks like its start.
+- Build one slide in a script: `import: file("talk.rhm") open` gives `all_slides`
+  and every `slide_*`; slideshow owns the command line, so pass choices through the
+  environment, not arguments.
+
+## 11. Additions for the general exam deck
+
+This copy of the helpers has a few things the eggcc deck's does not.
+
+- **Slides without titles.** `show_titles` (in `slidehelpers/deckstyle.rhm`) is a
+  parameter read when a slide is built; with it off, `title_text` is a ghost of
+  itself, which keeps its place and draws nothing. `untitled(mk)` builds a slide
+  that way and `lifted(p, dy)` moves a finished slide up into the room the title
+  left. `reused(mk, ~lift: dy)` in `talk.rhm` does both, for an eggcc slide shown
+  in this deck's own running order. A slide that swapped its title on a press of
+  its own has to drop that press when titles are off (`slide_update_story`).
+- **A divider that writes the next slide's first picture.** `divider(k, ~opens: mk)`
+  takes a function building that picture as a transparent layer the size of the
+  page. The press that puts the outline away writes it, and the show cuts to the
+  slide. The layer has to be the picture the slide's epoch 0 draws, from the same
+  picts (`pipeline_opening_layer` in `pipeline.rhm`; `update_code_layer` in
+  `updates.rhm`, for the story opened with `slide_update_story(~opened: #true)`).
+- **No slide rests on an empty page.** A slide with a title opens on its title. One
+  without opens on nothing, and the press that turns to it would show a white page.
+  `drawn_in(mk)` (in `slidehelpers/deckstyle.rhm`) moves the slide's first press out
+  in front of epoch 0, where the show plays it on the press that lands on the slide
+  (`~lead_in:`, `arrive` in `slidehelpers/glide/staged.rhm`): the page pans in and
+  then draws. Wrap the outermost function -- `drawn_in(in_section(k, slide))` -- and
+  the dividers too, whose outline is then written, or comes down out of the header,
+  as the page turns. `make check` says `arrives in ...` for such a slide and flags
+  any slide that still comes to rest on an empty page (`EMPTY OPENING`);
+  `make frames` renders the arrival as epoch -1. The slide a rehearsal starts on
+  (`make show SKIP=n`) is shown already drawn: nothing lands on it, so its arrival
+  is not played (`opens_show` in `staged.rhm`).
+- **Outline tags.** `outline_to_header(..., ~tags: [...])` puts a small grey note
+  after each label in the list. The header strip keeps the label alone.
+- **Program notation.** `egg(string)` in `eggmath.rhm` sets a line of an egglog
+  program in the paper's notation, a pict per token: keywords in the sans face,
+  constructors in the code face, pattern variables in italic. Tokens write at a
+  fraction of a word's pace (`token_pace`), so a line takes about a second.
+- **One pict, one place.** An edge finds its endpoints by pict, so two frame keys
+  must not share one (`Find.in: pict location is ambiguous`). Build a pict per key,
+  once, at module level, so that a key also keeps its pict from press to press.

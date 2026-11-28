@@ -1,0 +1,445 @@
+#lang rhombus/and_meta
+// Two ways to build an e-graph engine: Figure 1 of "Extended E-Graphs via
+// Compilation", built a piece at a time, and then a closer look at the languages
+// between its passes.
+//
+// Left, a traditional engine: seven components round a core interpreter, every one
+// of them carrying slotted support, proof support and equality reasoning, and
+// tangled with the core. Right, ours: each extension is a compiler pass, and the
+// core underneath carries none of the three.
+//
+// The right side arrives without its congruence pass, so the equality stars start
+// on the core's four components. When the pass slides in, the stars fly into it:
+// that pass is where equality reasoning now lives.
+//
+// The slide ends by letting go of everything but the passes and the names of the
+// languages between them, which grow to fill the page, and saying what each
+// language is.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
+  "theme.rhm" open
+  "slidehelpers/write.rhm".written_shape
+  "slidehelpers/write.rhm".written_stroke
+  "slidehelpers/write.rhm".faded
+  pict as pc
+  draw
+
+export:
+  slide_architecture
+
+// The figure's colours.
+def arch_slotted = draw.Color(0xFA, 0xC1, 0x98)
+def arch_proof = draw.Color(0x86, 0xFB, 0xEF)
+def arch_eq = draw.Color(0xFF, 0x42, 0xA1)
+def arch_red = draw.Color(0xEE, 0x22, 0x0C)
+
+// What is drawn over what inside a box: its shell, the colours in it, its words,
+// then the small box some passes carry -- shell, colour and words again -- and the
+// star on its corner over all of it. Each has a band of its own: two things in one
+// band have no order between them, and a white shell over its own colour hides it.
+def band_shell = 0
+def band_fill = 1
+def band_words = 2
+def band_lift = 3
+def band_lift_fill = 4
+def band_lift_words = 5
+def band_star = 6
+
+// ------------------------------------------------------------------ pieces
+def box_w = 224.0
+def box_h = 170.0
+def core_w = 224.0
+def box_r = 16.0
+
+fun shell(w :: Real, h :: Real, ~line_width: lw :: Real = 3.0) :: pc.Pict:
+  written_shape(rounded_path(w, h, box_r), ~width: w, ~height: h,
+                ~fill: "white", ~line: "black", ~line_width: lw)
+fun coloured(w :: Real, h :: Real, color :: draw.Color) :: pc.Pict:
+  def inset = 2.0
+  faded(written_shape(rounded_path(w - 2 * inset, h - 2 * inset, box_r - inset),
+                      ~width: w - 2 * inset, ~height: h - 2 * inset, ~fill: color)
+          .pad(inset))
+fun words(lines :~ List, ~size: size :: Real = 31.0) :: pc.Pict:
+  pc.stack(~sep: 2.0, ~horiz: #'center,
+           & for List (s in lines): prose_text(s, ~size: size, ~bold: #true, ~arrive: #'pop))
+
+// A smooth closed curve through points given in a box's own half-width and
+// half-height units, the way the paper's figure states its two regions.
+fun blob(points :~ List, color :: draw.Color) :: pc.Pict:
+  def hw = box_w / 2 - 4.0
+  def hh = box_h / 2 - 4.0
+  def pts:
+    for List ([x, y] in points): [box_w / 2 + x * hw, box_h / 2 - y * hh]
+  def n = pts.length()
+  fun pt(i :: Int) :: List: pts[((i mod n) + n) mod n]
+  def path = draw.Path()
+  path.move_to(pt(0))
+  for (i in 0..n):
+    def [x0, y0] = pt(i - 1)
+    def [x1, y1] = pt(i)
+    def [x2, y2] = pt(i + 1)
+    def [x3, y3] = pt(i + 2)
+    path.curve_to([x1 + (x2 - x0) / 6, y1 + (y2 - y0) / 6],
+                  [x2 - (x3 - x1) / 6, y2 - (y3 - y1) / 6],
+                  [x2, y2])
+  path.close()
+  faded(written_shape(path, ~width: box_w, ~height: box_h, ~fill: color))
+def proof_blob:
+  blob([[0.2, 0.72], [0.8, 0.74], [0.88, 0.15], [0.84, -0.7], [0.28, -0.88],
+        [-0.38, -0.88], [-0.45, -0.46], [0.0, 0.1]], arch_proof)
+def slotted_blob:
+  blob([[-0.86, 0.76], [-0.26, 0.88], [0.29, 0.86], [0.38, 0.58], [0.12, 0.22],
+        [-0.19, -0.46], [-0.58, -0.66], [-0.86, -0.46], [-0.88, 0.16]], arch_slotted)
+
+// The star that marks equality reasoning.
+def star_size = 46.0
+fun star_path(size :: Real) :: draw.Path:
+  def c = size / 2
+  def p = draw.Path()
+  for (i in 0..10):
+    def r = if i mod 2 == 0 | c | c * 0.42
+    def a = i * math.pi / 5 - math.pi / 2
+    def at = [c + r * math.cos(a), c + r * math.sin(a)]
+    if i == 0 | p.move_to(at) | p.line_to(at)
+  p.close()
+  p
+def star = written_shape(star_path(star_size), ~width: star_size, ~height: star_size,
+                         ~fill: arch_eq)
+// a star on the top-left corner of a box whose corner is at (x, y)
+fun star_on(x :: Real, y :: Real) :: List:
+  [star, x - star_size * 0.42, y - star_size * 0.42, band_star]
+
+// ------------------------------------------------------------------ the left side
+def left_rows = [270.0, 504.0, 738.0]
+def left :~ Map:
+  { #'ci: [["Core", "Interpreter"], 481.0, left_rows[1]],
+    #'cm: [["Congruence", "Maintenance"], 233.0, left_rows[0]],
+    #'qo: [["Query", "Optimization"], 729.0, left_rows[0]],
+    #'sm: [["Slotted", "Maintenance"], 179.0, left_rows[1]],
+    #'qe: [["Query", "Execution"], 783.0, left_rows[1]],
+    #'pe: [["Proof", "Extraction"], 233.0, left_rows[2]],
+    #'ra: [["Rule", "Application"], 729.0, left_rows[2]] }
+// the order they come on: the core, then what surrounds it
+def left_order = [#'ci, #'cm, #'qo, #'sm, #'qe, #'pe, #'ra]
+// A shell of its own for every box: an edge finds its box by the pict, and one pict
+// standing in two places cannot be found.
+def left_shells :~ Map:
+  for values(m :~ Map = {}) (k in left_order): m ++ { k: shell(box_w, box_h) }
+fun left_corner(k) :: List:
+  def [_, cx :: Real, cy :: Real] = left[k]
+  [cx - box_w / 2, cy - box_h / 2]
+fun left_box(k) :: Map:
+  def [lines, cx :: Real, cy :: Real] = left[k]
+  def [x, y] = left_corner(k)
+  def w = words(lines)
+  { [#'shell, k]: [left_shells[k], x, y, band_shell],
+    [#'words, k]: [w, cx - w.width / 2, cy - w.height / 2, band_words] }
+fun left_tint(k, which) :: Map:
+  def [x, y] = left_corner(k)
+  match which
+  | #'slotted: { [#'slotted, k]: [slotted_blob, x, y, band_fill] }
+  | #'proof: { [#'proof, k]: [proof_blob, x, y, band_fill] }
+  | ~else: { [#'star, k]: star_on(x, y) }
+
+// The red, wavy, two-headed arrows between the core and everything round it: the
+// components call into each other. All six are one picture, written one after
+// another.
+fun tangle(from :~ List, to :~ List) :: List:
+  def [ax :: Real, ay :: Real] = from
+  def [bx :: Real, by :: Real] = to
+  def dx = bx - ax
+  def dy = by - ay
+  def len = math.sqrt(dx * dx + dy * dy)
+  def ux = dx / len
+  def uy = dy / len
+  // leave each box by its border, a little clear of it
+  fun exit(hw :: Real, hh :: Real) :: Real:
+    math.min((if ux == 0 | 1.0e9 | hw / math.abs(ux)), (if uy == 0 | 1.0e9 | hh / math.abs(uy)))
+  def t0 = exit(box_w / 2, box_h / 2) + 5.0
+  def t1 = len - exit(box_w / 2, box_h / 2) - 5.0
+  def head = 16.0
+  def wave = draw.Path()
+  def steps = 48
+  def amp = 7.0
+  def waves = math.max(2.0, math.round((t1 - t0 - 2 * head) / 26.0))
+  for (i in 0..steps + 1):
+    def u = i / steps
+    def t = t0 + head + u * (t1 - t0 - 2 * head)
+    def off = amp * math.sin(u * waves * 2 * math.pi)
+    def at = [ax + ux * t - uy * off, ay + uy * t + ux * off]
+    if i == 0 | wave.move_to(at) | wave.line_to(at)
+  fun tip(t :: Real, dir :: Real) :: pc.Pict:
+    def p = draw.Path()
+    def [tx, ty] = [ax + ux * t, ay + uy * t]
+    def [bx2, by2] = [tx - dir * ux * head, ty - dir * uy * head]
+    p.move_to([tx, ty])
+    p.line_to([bx2 - uy * head * 0.5, by2 + ux * head * 0.5])
+    p.line_to([bx2 + uy * head * 0.5, by2 - ux * head * 0.5])
+    p.close()
+    written_shape(p, ~width: slide_width, ~height: slide_height, ~fill: arch_red)
+  [written_stroke(wave, ~width: slide_width, ~height: slide_height,
+                  ~pen: draw.Pen(~color: arch_red, ~width: 4.0), ~weight: 0.35),
+   tip(t0, -1.0), tip(t1, 1.0)]
+def tangles:
+  def [_, cx :: Real, cy :: Real] = left[#'ci]
+  def parts:
+    List.append(& for List (k in [#'cm, #'qo, #'sm, #'qe, #'pe, #'ra]):
+                    def [_, x :: Real, y :: Real] = left[k]
+                    tangle([cx, cy], [x, y]))
+  for values(q :~ pc.Pict = blank_slide) (p in parts): put(q, p, 0.0, 0.0)
+
+// The legend, under the left side.
+def legend:
+  def text_size = 32.0
+  fun row(mark :: pc.Pict, s :: String) :: pc.Pict:
+    pc.beside(~sep: 18.0, ~vert: #'center,
+              pc.overlay(pc.blank(~width: 70.0, ~height: 44.0), mark),
+              prose_text(s, ~size: text_size, ~arrive: #'pop))
+  fun swatch(color :: draw.Color) :: pc.Pict:
+    faded(pc.rectangle(~width: 64.0, ~height: 36.0, ~fill: color, ~line: #false, ~rounded: 8.0))
+  pc.beside(~sep: 70.0, ~vert: #'center,
+            row(swatch(arch_slotted), "Slotted-specific support"),
+            row(swatch(arch_proof), "Proof-specific support"),
+            row(star, "Equality reasoning"))
+def legend_at = [70.0, 905.0]
+
+// ------------------------------------------------------------------ the right side
+def pass_x = 1120.0
+def core_x = [1480.0, 1750.0]
+def rows = left_rows
+def rule_x = 960.0
+
+// A pass: its name in the top left, and for the two that need it a small box in
+// the bottom right for the proof lifting that belongs to the pass.
+def lift_w = 122.0
+def lift_h = 76.0
+def lift_shell = shell(lift_w, lift_h, ~line_width: 2.5)
+def lift_tint = coloured(lift_w, lift_h, arch_proof)
+def lift_words = words(["Proof", "Lifting"], ~size: 24.0)
+def pass_shells :~ Map:
+  { #'sp: shell(box_w, box_h), #'cp: shell(box_w, box_h), #'pp: shell(box_w, box_h) }
+def pass_names :~ Map:
+  { #'sp: ["Slotted", "Pass"], #'cp: ["Congruence", "Pass"], #'pp: ["Proof Pass"] }
+def pass_words :~ Map:
+  { #'sp: pc.stack(~sep: 2.0, ~horiz: #'left,
+                   & for List (s in pass_names[#'sp]): prose_text(s, ~size: 29.0, ~bold: #true, ~arrive: #'pop)),
+    #'cp: pc.stack(~sep: 2.0, ~horiz: #'left,
+                   & for List (s in pass_names[#'cp]): prose_text(s, ~size: 29.0, ~bold: #true, ~arrive: #'pop)),
+    #'pp: words(pass_names[#'pp]) }
+def pass_tints :~ Map:
+  { #'sp: coloured(box_w, box_h, arch_slotted), #'pp: coloured(box_w, box_h, arch_proof) }
+
+// a pass standing in row `r`: its shell and words, and the lifting box if it has one
+fun pass_box(k, r :: Int) :: Map:
+  def x = pass_x - box_w / 2
+  def y = (rows[r] :~ Real) - box_h / 2
+  def w :~ pc.Pict = pass_words[k]
+  def named:
+    if k == #'pp
+    | { [#'words, k]: [w, pass_x - w.width / 2, rows[r] - w.height / 2, band_words] }
+    | { [#'words, k]: [w, x + 18.0, y + 16.0, band_words] }
+  def lifting:
+    if k == #'pp
+    | {}
+    | def lx = x + box_w - lift_w - 10.0
+      def ly = y + box_h - lift_h - 10.0
+      { [#'lift, k]: [lift_shell, lx, ly, band_lift],
+        [#'lift_words, k]: [lift_words, lx + (lift_w - lift_words.width) / 2,
+                            ly + (lift_h - lift_words.height) / 2, band_lift_words] }
+  { [#'shell, k]: [pass_shells[k], x, y, band_shell] } ++ named ++ lifting
+fun pass_tint(k, r :: Int) :: Map:
+  def x = pass_x - box_w / 2
+  def y = (rows[r] :~ Real) - box_h / 2
+  def whole:
+    if pass_tints.has_key(k)
+    | { [#'tint, k]: [pass_tints[k], x, y, band_fill] }
+    | {}
+  def lifting:
+    if k == #'pp
+    | {}
+    | { [#'lift_tint, k]: [lift_tint, x + box_w - lift_w - 10.0, y + box_h - lift_h - 10.0,
+                           band_lift_fill] }
+  whole ++ lifting
+fun pass_star(k, r :: Int) :: Map:
+  { [#'star, k]: star_on(pass_x - box_w / 2, (rows[r] :~ Real) - box_h / 2) }
+
+// the core: four plain boxes
+def core :~ Map:
+  { #'qo2: [["Query", "Optimization"], core_x[0], rows[2]],
+    #'ci2: [["Core", "Interpreter"], core_x[1], rows[2]],
+    #'qe2: [["Query", "Execution"], core_x[0], rows[1]],
+    #'ra2: [["Rule", "Application"], core_x[1], rows[1]] }
+def core_keys = [#'qo2, #'ci2, #'qe2, #'ra2]
+def core_shells :~ Map:
+  for values(m :~ Map = {}) (k in core_keys): m ++ { k: shell(core_w, box_h) }
+fun core_box(k) :: Map:
+  def [lines, cx :: Real, cy :: Real] = core[k]
+  def w = words(lines)
+  { [#'shell, k]: [core_shells[k], cx - core_w / 2, cy - box_h / 2, band_shell],
+    [#'words, k]: [w, cx - w.width / 2, cy - w.height / 2, band_words] }
+fun core_star(k) :: Map:
+  def [_, cx :: Real, cy :: Real] = core[k]
+  { [#'star, k]: star_on(cx - core_w / 2, cy - box_h / 2) }
+def core_boxes:
+  for values(m :~ Map = {}) (k in core_keys): m ++ core_box(k)
+
+// The names of the languages between the passes. A name is the language's own, a
+// plus sign, and the letters of the extensions it still carries, in italic.
+fun ir_name(base :: String, ext :: String, ~size: size :: Real) :: pc.Pict:
+  def face = draw.Font(~in_pixels: #true, ~name: math_font, ~size: size * 1.06, ~style: #'italic)
+  def named = prose_text(base, ~size: size, ~arrive: #'pop)
+  if ext == ""
+  | named
+  | pc.beside(~vert: #'baseline, named,
+              prose_text("+", ~size: size, ~arrive: #'pop),
+              pc.text(ext, ~font: face))
+def ir_names = [["egglog", "sp"], ["egglog", "p"], ["corelog", "p"], ["corelog", ""]]
+def small_ir:
+  for List ([base, ext] in ir_names): ir_name(base, ext, ~size: 32.0)
+def small_egglog = ir_name("egglog", "", ~size: 32.0)
+
+// A rule down the middle, between the two sides.
+def middle_rule:
+  def p = draw.Path()
+  p.move_to([0.0, 0.0])
+  p.line_to([0.0, 700.0])
+  written_stroke(p, ~width: 4.0, ~height: 700.0, ~pen: draw.Pen(~color: "black", ~width: 3.0))
+
+fun pass_edge(from, to) :: List: [#'pass, from, to]
+fun arch_wire(layer :: pc.Pict, es :~ List, at :~ Map) :: pc.Pict:
+  for values(q :~ pc.Pict = layer) (e :~ List in es):
+    match e[0]
+    | #'pass: arrow(~on: q, at[e[1]], at[e[2]], ~line_width: 4, ~gap: 6)
+    | ~else: q
+
+// The right side with the passes in the rows given, top to bottom. With two
+// passes there is no congruence pass yet: the slotted pass feeds the proof pass,
+// and what comes out of the proof pass still has equality built in.
+fun right_side(passes :~ List, ~tinted: tinted :: Boolean) :: Frame:
+  def first = 3 - passes.length()
+  def boxes:
+    for values(m :~ Map = {}) (k in passes, i in 0..):
+      m ++ pass_box(k, first + i) ++ (if tinted | pass_tint(k, first + i) | {})
+  def top = (rows[first] :~ Real) - box_h / 2
+  def source = { #'src: [pc.blank(~width: 2.0, ~height: 2.0), pass_x - 1.0, top - 96.0] }
+  fun between(i :: Int) :: Real: ((rows[first + i] :~ Real) + (rows[first + i + 1] :~ Real)) / 2
+  def has_cp = passes.length() == 3
+  def labels:
+    { [#'ir, 0]: [small_ir[0], pass_x + 18.0, top - 70.0],
+      [#'ir, 1]: [small_ir[1], pass_x + 18.0, between(0) - 20.0],
+      [#'ir, 3]: [(if has_cp | small_ir[3] | small_egglog),
+                  pass_x + box_w / 2 + 22.0, rows[2] + 16.0] }
+      ++ (if has_cp | { [#'ir, 2]: [small_ir[2], pass_x + 18.0, between(1) - 20.0] } | {})
+  def chain:
+    [pass_edge(#'src, [#'shell, passes[0]])]
+      ++ (for List (i in 0..passes.length() - 1):
+            pass_edge([#'shell, passes[i]], [#'shell, passes[i + 1]]))
+      ++ [pass_edge([#'shell, #'pp], [#'shell, #'qo2]),
+          pass_edge([#'shell, #'qo2], [#'shell, #'ci2]),
+          pass_edge([#'shell, #'ci2], [#'shell, #'qe2]),
+          pass_edge([#'shell, #'ci2], [#'shell, #'ra2])]
+  def stars:
+    if !tinted
+    | {}
+    | pass_star(#'sp, first)
+        ++ (if has_cp
+            | // the core's stars are the congruence pass's now: all four land on it
+              for values(m :~ Map = pass_star(#'cp, 1)) (k in core_keys):
+                m ++ { [#'star, k]: star_on(pass_x - box_w / 2, rows[1] - box_h / 2) }
+            | for values(m :~ Map = {}) (k in core_keys): m ++ core_star(k))
+  Frame(~picts: { #'rule: [middle_rule, rule_x, 160.0] } ++ boxes ++ core_boxes ++ source
+                  ++ labels ++ stars,
+        ~edges: chain)
+
+// ------------------------------------------------------------------ the languages
+// The passes and the languages between them, large, down the left of the page.
+def big_ir:
+  for List ([base, ext] in ir_names): ir_name(base, ext, ~size: 68.0)
+def stack_x = 500.0
+def stack_y = [110.0, 380.0, 650.0, 920.0]
+def small_pass_w = 300.0
+def small_pass_h = 76.0
+def small_pass_shells :~ Map:
+  { #'sp: shell(small_pass_w, small_pass_h), #'cp: shell(small_pass_w, small_pass_h),
+    #'pp: shell(small_pass_w, small_pass_h) }
+fun ir_stack() :: Frame:
+  def names:
+    for values(m :~ Map = {}) (p :~ pc.Pict in big_ir, i in 0..):
+      m ++ { [#'ir, i]: [p, stack_x - p.width / 2, stack_y[i] - p.height / 2] }
+  def passes:
+    for values(m :~ Map = {}) (k in [#'sp, #'cp, #'pp], i in 0..):
+      def w = prose_text(String.join(pass_names[k], " "), ~size: 32.0, ~bold: #true, ~arrive: #'pop)
+      def cy = (stack_y[i] + stack_y[i + 1]) / 2
+      m ++ { [#'shell, k]: [small_pass_shells[k], stack_x - small_pass_w / 2, cy - small_pass_h / 2,
+                            band_shell],
+             [#'words, k]: [w, stack_x - w.width / 2, cy - w.height / 2, band_words] }
+  def edges:
+    List.append(& for List (k in [#'sp, #'cp, #'pp], i in 0..):
+                    [pass_edge([#'ir, i], [#'shell, k]), pass_edge([#'shell, k], [#'ir, i + 1])])
+  Frame(~picts: names ++ passes, ~edges: edges)
+
+// what each language is, beside its name
+fun ir_note(i :: Int, lines :~ List) :: Map:
+  def p :~ pc.Pict = big_ir[i]
+  { [#'ir_note, i]:
+      [bubble_at(p, ~spot: [stack_x - p.width / 2, stack_y[i] - p.height / 2],
+                 ~body: [960.0, stack_y[i] - (if lines.length() > 1 | 66.0 | 44.0)],
+                 ~content: prose_stack(for List (s in lines): [[s, #'bold]])),
+       0.0, 0.0, band_above] }
+
+fun slide_architecture():
+  def page = page_canvas()
+  // the left side, a component a press
+  def (left_frames, built):
+    for values(acc :~ List = [], sofar :~ Map = {}) (k in left_order):
+      def now = sofar ++ left_box(k)
+      values(acc ++ [Frame(~picts: now)], now)
+  def tangled = built ++ { #'tangles: [tangles, 0.0, 0.0, band_shell] }
+  def keyed = tangled ++ { #'legend: [legend, legend_at[0], legend_at[1]] }
+  fun tinted(m :~ Map, which) :: Map:
+    for values(m :~ Map = m) (k in left_order): m ++ left_tint(k, which)
+  def with_slotted = tinted(keyed, #'slotted)
+  def with_proof = tinted(with_slotted, #'proof)
+  def with_stars = tinted(with_proof, #'star)
+  // the right side: plain, then coloured, then with the congruence pass
+  fun both(right :: Frame) :: Frame:
+    Frame(~picts: with_stars ++ right.picts, ~edges: right.edges)
+  def r_plain = both(right_side([#'sp, #'pp], ~tinted: #false))
+  def r_tinted = both(right_side([#'sp, #'pp], ~tinted: #true))
+  def r_full = both(right_side([#'sp, #'cp, #'pp], ~tinted: #true))
+  // Aimed at the middle of the pass's right side, not at its centre: from where
+  // the body has room, a spike to the centre lands on the box's top corner and
+  // crosses the name of the language written beside the arrow into it.
+  def closure_aim = pc.blank(~width: 16.0, ~height: 16.0)
+  def closure:
+    { #'closure:
+        [bubble_at(closure_aim, ~spot: [pass_x + box_w / 2 - 6.0, rows[1] - 8.0],
+                   ~body: [1330.0, 210.0], ~color: talk_green,
+                   ~content: prose_stack([[["implements", #'bold]],
+                                          [["congruence closure!", #'bold]]])),
+         0.0, 0.0, band_above] }
+  def r_said = Frame(~picts: r_full.picts ++ closure, ~edges: r_full.edges)
+  // the languages
+  def stack = ir_stack()
+  def notes:
+    [ir_note(1, ["Equality reasoning", "and proof production"]),
+     ir_note(0, ["Binder support"]),
+     ir_note(2, ["No equality reasoning:", "similar to Datalog"]),
+     ir_note(3, ["No built-in proof production"])]
+  def (note_frames, _):
+    for values(acc :~ List = [], sofar :~ Map = stack.picts) (n :~ Map in notes):
+      def now = sofar ++ n
+      values(acc ++ [Frame(~picts: now, ~edges: stack.edges)], now)
+  magic_slide(
+    page,
+    [Frame()] ++ left_frames
+      ++ [Frame(~picts: tangled), Frame(~picts: keyed),
+          Frame(~picts: with_slotted), Frame(~picts: with_proof), Frame(~picts: with_stars),
+          r_plain, r_tinted, r_full, r_said,
+          stack]
+      ++ note_frames,
+    ~wire: arch_wire,
+    ~extent_of: fun (i): if i == 16 || i == 18 | 1.5 | 1.0)

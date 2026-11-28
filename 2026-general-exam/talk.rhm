@@ -1,0 +1,122 @@
+#lang rhombus/and_meta
+// E-Graphs for Everything -- the general exam deck.
+//
+// This file is the running order and nothing else: every slide is built in one of
+// the files beside it, and `all_slides` says which ones the talk shows and in what
+// order. The files, by where they come from:
+//
+//   slidehelpers/  the drawing library, copied from the eggcc talk
+//   theme.rhm      this deck's sections; the palette, artwork and bands
+//
+//   exam_title.rhm the title, and the same picture at the end with the question
+//
+//   The eggcc talk's slides, copied whole. Three of them make up this deck's first
+//   section, shown without their titles; all of them are the backup at the end.
+//   opening, bigspace, updates, workflow, reduction, dp, evalsetup, results,
+//   summary, backup -- and what those are built from: backdrop, term, codebox,
+//   egraph, rules, chain, apply, steps, statewalk, yarn, chaos, plots, plotdata.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "theme.rhm" open
+  "exam_title.rhm" open
+  "intro_example.rhm" open
+  "practice.rhm" open
+  "example_program.rhm" open
+  "thesis.rhm" open
+  "pipeline.rhm" open
+  "landscape.rhm" open
+  "architecture.rhm" open
+  "eq_terms.rhm" open
+  "lowering.rhm" open
+  "lean.rhm" open
+  "cases.rhm" open
+  "timeline.rhm" open
+  "opening.rhm" open
+  "bigspace.rhm" open
+  "updates.rhm" open
+  "reduction.rhm" open
+  "evalsetup.rhm" open
+  "results.rhm" open
+  "workflow.rhm" open
+  "dp.rhm" open
+  "summary.rhm" open
+  "backup.rhm" open
+
+export:
+  slide_width
+  slide_height
+  all_slides
+  backup_slides
+
+// A slide from the eggcc talk as this deck shows it in its own running order:
+// built with its titles off, and moved up into the room the title left.
+fun reused(mk, ~lift: dy :: Real = 0.0):
+  def bare = untitled(mk)
+  fun (): lifted(bare(), dy)
+
+// How far up the `update` story is shown. The outline before it writes the story's
+// program as it goes up, in the place the story has it, so the two share this.
+def update_lift = 90.0
+
+// No slide here comes to rest on an empty page. A slide with no title would: it
+// opens on nothing and writes on presses. So each one either is handed its opening
+// picture by the slide before it -- the outline writes the next slide's first
+// picture as it goes up, and the show cuts -- or is wrapped in `drawn_in`, which
+// plays its first press as it arrives. The outlines arrive the same way: the page
+// turns and the list is written, or comes down out of the header.
+
+// The eggcc talk, whole and as it was given, for the questions that ask for it.
+// Its own outline is left out: the sections it names are not this deck's.
+def backup_slides:
+  [slide_1, slide_2, slide_40, slide_12, slide_20,
+   slide_update_story, slide_41,
+   slide_give_up, slide_dp, slide_collapse,
+   slide_eval_setup, slide_cdf, slide_perf,
+   slide_summary,
+   slide_nphard, slide_opts, slide_raytracer, slide_compile_times, slide_made]
+
+def all_slides:
+  [slide_title,
+   // why e-graphs, and what real programs ask of them
+   drawn_in(slide_intro_example),
+   drawn_in(slide_practice),
+   drawn_in(slide_program),
+   drawn_in(slide_thesis),
+   // 1 -- supporting effectful programs: a short version of the eggcc talk
+   // the divider writes the program as its outline goes up, and the show cuts
+   drawn_in(divider(0, ~opens: fun (): update_code_layer(~lift: update_lift))),
+   in_section(0, reused(fun (): slide_update_story(~opened: #true), ~lift: update_lift)),
+   drawn_in(in_section(0, reused(fun (): slide_41(~bridge: #true)))),
+   in_section(0, reused(slide_cdf, ~lift: 30.0)),
+   in_section(0, reused(slide_perf, ~lift: 30.0)),
+   // 2 -- extensions via compilation
+   // the divider writes the pipeline as its outline goes up, and the show cuts
+   drawn_in(divider(1, ~opens: pipeline_opening_layer)),
+   in_section(1, slide_pipeline_ideal),
+   in_section(1, slide_landscape),
+   drawn_in(in_section(1, slide_architecture)),
+   in_section(1, slide_eq_terms),
+   in_section(1, slide_lowering),
+   // 3 -- the proposed work: a framework for verified optimizers
+   drawn_in(divider(2, ~opens: pipeline_full_layer)),
+   in_section(2, slide_pipeline_checker),
+   in_section(2, slide_lean),
+   drawn_in(in_section(2, slide_cases)),
+   drawn_in(in_section(2, slide_timeline)),
+   slide_end]
+    ++ backup_slides
+
+module main:
+  import: "slidehelpers/glide/show.rhm" open
+  // The logical number in the corner, the one `--skip` counts by.
+  set_slide_numbers(#true)
+  // The pages move down from one slide to the next within a section, and sideways
+  // when a divider brings the outline back -- each divider says so for itself.
+  set_transitions(#'down)
+  show_slides(all_slides, ~width: slide_width, ~height: slide_height)
+
+// The backup PDF is slideshow's own printer, one page per press -- `make`, or
+//   raco slideshow --widescreen --pdf -c -e -o talk.pdf talk.rhm
+// and `racket talk.rhm --skip 20` rehearses from slide 21 without building the
+// twenty before it.

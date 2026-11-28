@@ -1,0 +1,229 @@
+#lang rhombus/and_meta
+// The talk's running example: an egglog program, and the e-graph it builds.
+//
+//   run {⊤ ⇒ Mul(Div(Mul("a", 2), 2), 2)};
+//   saturate(run {
+//     t = Mul(x, 2) ⇒ union(t, Shl(x, 1));
+//     t = Div(Shl(x, 1), 2) ⇒ union(t, x) })
+//
+// The program is ((a * 2) / 2) * 2. Both rules hold over the natural numbers. The
+// first gives each multiplication a shifted twin. The second matches the division
+// only modulo a * 2 = a << 1, and makes the division equal to a. Congruence then
+// makes the outer multiplication equal to the inner one, with no rule firing.
+// `shift-congruence.egg` in the egglog-encoding repository runs exactly this.
+//
+// The slide is one scene. The program is written a line at a time on the left, a
+// bubble naming each part; then it runs, and the graph on the right grows a press
+// at a time. Terms are nodes and a dashed line joins two equal terms: there are no
+// class regions. When the division becomes equal to `a`, the outer half of the
+// graph folds up beside the inner half, so the two multiplications end up side by
+// side with the dashed line between them.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
+  "theme.rhm" open
+  "egraph.rhm" open
+  "eggmath.rhm" open
+  "slidehelpers/write.rhm".faded
+  pict as pc
+  draw
+
+export:
+  slide_intro_example
+  rule1_color
+  rule2_color
+  congruence_color
+  intro_program
+  intro_graph
+  intro_wire
+  term_node
+  leaf_node
+  centred
+
+// The colours of the two rules, and of an equality no rule made. A rule's line of
+// the program, the nodes it adds and the dashed lines it draws are all its colour.
+def rule1_color = draw.Color(4, 51, 255)
+def rule2_color = draw.Color(230, 126, 0)
+def congruence_color = draw.Color(120, 60, 170)
+def rule1_hex = "0433FF"
+
+// ------------------------------------------------------------------ the program
+// Where the program stands: its left edge, and the top of each of its four lines.
+def prog_x = 70.0
+def rule_indent = 60.0
+def line_y = [300.0, 400.0, 500.0, 590.0]
+
+def line_insert = egg("run {⊤ ⇒ Mul(Div(Mul(\"a\", 2), 2), 2)};")
+def line_open = egg("saturate(run {")
+def line_rule1 = egg("t = Mul(x, 2) ⇒ union(t, Shl(x, 1));", ~color: rule1_color)
+def line_rule2 = egg("t = Div(Shl(x, 1), 2) ⇒ union(t, x)", ~color: rule2_color)
+def line_close = egg(" })")
+
+// The program as frame entries, by the press that brings each on.
+def intro_program :~ Map:
+  { #'insert: { #'p_insert: [line_insert, prog_x, line_y[0]] },
+    #'rule1: { #'p_rule1: [line_rule1, prog_x + rule_indent, line_y[2]] },
+    #'rule2: { #'p_rule2: [line_rule2, prog_x + rule_indent, line_y[3]] },
+    #'schedule: { #'p_open: [line_open, prog_x, line_y[1]],
+                  #'p_close: [line_close, prog_x + rule_indent + line_rule2.width, line_y[3]] } }
+
+// The three bubbles. Each points at the part of the program it names: the first
+// line from above, the schedule's opening from the empty half of its own line, and
+// the two rules, as one block, from below.
+fun said(s :: String) :: pc.Pict: prose([[s, #'bold]])
+def bubble_insert:
+  bubble_at(line_insert, ~spot: [prog_x, line_y[0]], ~body: [150.0, 150.0],
+            ~content: said("Initial program"))
+def bubble_schedule:
+  bubble_at(line_open, ~spot: [prog_x, line_y[1]], ~body: [480.0, 372.0],
+            ~content: said("Schedule"))
+def rules_block:
+  pc.blank(~width: math.max(line_rule1.width, line_rule2.width),
+           ~height: line_y[3] - line_y[2] + line_rule2.height)
+def bubble_rules:
+  bubble_at(rules_block, ~spot: [prog_x + rule_indent, line_y[2]], ~body: [200.0, 730.0],
+            ~content: said("Rewrite rules"))
+
+// The bar behind the line that is running. One pict, so a press that moves on to
+// another line slides it there.
+def bar_pad = 12.0
+def bar_w = rule_indent + math.max(line_rule1.width, line_rule2.width + line_close.width) + 2 * bar_pad
+def bar_h = line_insert.height + 2 * bar_pad
+def running_bar:
+  faded(pc.rectangle(~width: bar_w, ~height: bar_h, ~line: #false, ~rounded: 12.0,
+                     ~fill: draw.Color(38, 132, 235, 0.16)))
+fun bar_at(i :: Int) :: Map:
+  { #'bar: [running_bar, prog_x - bar_pad, line_y[i] - bar_pad, band_below] }
+
+// ------------------------------------------------------------------ the graph
+// A term: an operator's name in a box, or a leaf in a smaller one.
+fun term_node(label :: String, ~line: line :: String = "000000") :: pc.Pict:
+  graph_node(~width: 124.0, ~height: 88.0, ~adj: "30640", ~line: line, ~line_width: 4.0,
+             ~label: node_label(label, ~size: 44.0))
+fun leaf_node(label :: String, ~line: line :: String = "000000") :: pc.Pict:
+  graph_node(~width: 88.0, ~height: 88.0, ~adj: "30640", ~line: line, ~line_width: 4.0,
+             ~label: node_label(label, ~size: 44.0))
+// a frame entry for a pict whose middle is at (cx, cy)
+fun centred(p :: pc.Pict, cx :: Real, cy :: Real) :: List:
+  [p, cx - p.width / 2, cy - p.height / 2]
+
+// The eight terms. `mul_in` is a * 2, `div` the division of it, `mul_out` the whole
+// program; `shl_in` and `shl_out` are the shifts the first rule adds.
+def nodes :~ Map:
+  { #'a: leaf_node("a"),
+    #'two: leaf_node("2"),
+    #'one: leaf_node("1", ~line: rule1_hex),
+    #'mul_in: term_node("Mul"),
+    #'div: term_node("Div"),
+    #'mul_out: term_node("Mul"),
+    #'shl_in: term_node("Shl", ~line: rule1_hex),
+    #'shl_out: term_node("Shl", ~line: rule1_hex) }
+
+// Two layouts. Operands are above what uses them, as in the graphs later in the
+// talk. `chain` is the term as written, a column: a, a * 2, the division, the
+// product. `folded` is what it becomes once the division equals `a`: the outer
+// multiplication and its shift come up beside the inner ones. The inner half
+// stands where it stood, so only the outer half moves.
+def col_shift = 992.0
+def col_spine = 1182.0
+def col_outer = 1642.0
+def col_outer_shift = 1832.0
+def row = [130.0, 410.0, 690.0, 970.0]
+def chain :~ Map:
+  { #'a: [col_spine, row[0]], #'mul_in: [col_spine, row[1]],
+    #'div: [col_spine, row[2]], #'mul_out: [col_spine, row[3]],
+    #'shl_in: [col_shift, row[1]], #'shl_out: [col_shift, row[3]],
+    #'one: [col_shift, row[2]], #'two: [1410.0, row[2]] }
+def folded :~ Map:
+  chain ++ { #'div: [col_outer, row[0]], #'mul_out: [col_outer, row[1]],
+             #'shl_out: [col_outer_shift, row[1]],
+             #'two: [1500.0, 310.0], #'one: [1412.0, row[2]] }
+
+// the nodes named, where a layout has them
+fun placed(layout :~ Map, keys :~ List) :: Map:
+  for values(m :~ Map = {}) (key in keys):
+    def [cx, cy] = layout[key]
+    m ++ { key: centred(nodes[key], cx, cy) }
+
+// Edges. `#'op` is an operator pointing at an operand. The others are dashed lines
+// between equal terms, by what made them equal.
+def term_edges:
+  [[#'op, #'mul_in, #'a], [#'op, #'mul_in, #'two],
+   [#'op, #'div, #'mul_in], [#'op, #'div, #'two],
+   [#'op, #'mul_out, #'div], [#'op, #'mul_out, #'two]]
+def shl_in_edges: [[#'op, #'shl_in, #'a], [#'op, #'shl_in, #'one], [#'eq_rule1, #'mul_in, #'shl_in]]
+def shl_out_edges: [[#'op, #'shl_out, #'div], [#'op, #'shl_out, #'one], [#'eq_rule1, #'mul_out, #'shl_out]]
+def div_edge: [[#'eq_rule2, #'a, #'div]]
+def congruence_edge: [[#'eq_congruence, #'mul_in, #'mul_out]]
+
+fun intro_wire(layer :: pc.Pict, es :~ List, at :~ Map) :: pc.Pict:
+  fun dashed(q, from, to, color):
+    arrow(~on: q, from, to, ~style: #'line, ~line_style: #'short_dash,
+          ~color: color, ~line_width: 5, ~gap: 6)
+  for values(q :~ pc.Pict = layer) (e :~ List in es):
+    def from = at[e[1]]
+    def to = at[e[2]]
+    match e[0]
+    | #'op: arrow(~on: q, from, to)
+    | #'eq_rule1: dashed(q, from, to, rule1_color)
+    | #'eq_rule2: dashed(q, from, to, rule2_color)
+    | #'eq_congruence: dashed(q, from, to, congruence_color)
+    | ~else: q
+
+// The graph as frame pieces, for this slide and for the ones that come back to it.
+def intro_graph :~ Map:
+  { #'nodes: nodes, #'chain: chain, #'folded: folded,
+    #'term_edges: term_edges, #'shl_in_edges: shl_in_edges,
+    #'shl_out_edges: shl_out_edges, #'div_edge: div_edge,
+    #'congruence_edge: congruence_edge }
+
+// What the e-graph is for, said once it is built.
+def bubble_space:
+  make_bubble(~color: talk_green, ~padding: 30.0,
+              prose_stack([[["e-graphs explore a ", #'plain], ["large space", #'bold]],
+                           [["of equivalent programs", #'plain]]]))
+
+fun slide_intro_example():
+  def page = page_canvas()
+  def prog :~ Map = intro_program
+  def p1 :~ Map = prog[#'insert]
+  def p2 :~ Map = p1 ++ { #'b_insert: [bubble_insert, 0.0, 0.0, band_callout] }
+  def p3 :~ Map = p2 ++ prog[#'rule1]
+  def p4 :~ Map = p3 ++ prog[#'rule2]
+  def p5 :~ Map = p4 ++ { #'b_rules: [bubble_rules, 0.0, 0.0, band_callout] }
+  def p6 :~ Map = p5 ++ prog[#'schedule]
+  def p7 :~ Map = p6 ++ { #'b_schedule: [bubble_schedule, 0.0, 0.0, band_callout] }
+  def term_keys = [#'a, #'two, #'mul_in, #'div, #'mul_out]
+  def g1 = placed(chain, term_keys)
+  def g2 = placed(chain, term_keys ++ [#'shl_in, #'one])
+  def all_keys = term_keys ++ [#'shl_in, #'one, #'shl_out]
+  def g3 = placed(chain, all_keys)
+  def g4 = placed(folded, all_keys)
+  def e1 = term_edges
+  def e2 = e1 ++ shl_in_edges
+  def e3 = e2 ++ shl_out_edges
+  def e4 = e3 ++ div_edge
+  def e5 = e4 ++ congruence_edge
+  def space_at = [1412.0 - bubble_space.width / 2, 820.0]
+  magic_slide(
+    page,
+    [Frame(),
+     // the program, a part at a time, each named once it is there
+     Frame(~picts: p1), Frame(~picts: p2),
+     Frame(~picts: p3), Frame(~picts: p4), Frame(~picts: p5),
+     Frame(~picts: p6), Frame(~picts: p7),
+     // run it: the first line inserts the term
+     Frame(~picts: p7 ++ bar_at(0) ++ g1, ~edges: e1),
+     // the first rule, once for each multiplication
+     Frame(~picts: p7 ++ bar_at(2) ++ g2, ~edges: e2),
+     Frame(~picts: p7 ++ bar_at(2) ++ g3, ~edges: e3),
+     // the second rule: the division is `a`, and the outer half folds up beside the inner
+     Frame(~picts: p7 ++ bar_at(3) ++ g4, ~edges: e4),
+     // no rule: the two multiplications have equal operands
+     Frame(~picts: p7 ++ g4, ~edges: e5),
+     Frame(~picts: p7 ++ g4 ++ { #'b_space: [bubble_space, space_at[0], space_at[1], band_callout] },
+           ~edges: e5)],
+    ~wire: intro_wire,
+    ~extent_of: fun (i): if i == 11 | 1.6 | 1.0)

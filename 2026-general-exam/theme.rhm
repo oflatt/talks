@@ -1,0 +1,303 @@
+#lang rhombus/and_meta
+// The deck's sections, graph palette, artwork and drawing bands. The palette and
+// artwork are the eggcc talk's, which this deck reuses slides from.
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/deckstyle.rhm"
+  "slidehelpers/deckstyle.rhm" open
+  "palette.rhm"
+  "palette.rhm" open
+  "slidehelpers/magicmove.rhm" open
+  "slidehelpers/write.rhm" open
+  pict as pc
+  pict/text as text
+  draw
+
+export:
+  all_from(.deckstyle)
+  all_from(.palette)
+  band_callout
+  band_chip
+  band_flight
+  band_point
+  band_rule
+  band_wires
+  divider
+  in_section
+  media
+  robot
+  robot_says
+  wand
+  pickaxe
+  node_font
+  segs_pict
+  segs_pieces
+  with_icon
+
+// Images sit next to this file, so the program travels as a folder.
+def media = media_lookup("media")
+
+
+// Graph labels are program terms, set in the code face.
+def node_font = code_font
+
+// ---------------------------------------------------------------------------
+// The talk's sections.
+//
+// `divider(k)` is the slide between sections: the bar full size in the middle of
+// the slide, which then magic-moves up into the top margin. `in_section(k, ...)`
+// puts that same bar, at that same size and place, above a content slide -- so the
+// move ends exactly where the next slide's header begins and the bar appears to
+// stay put across the cut.
+//
+// The header's discs sit around y 18..50 and the deck's slide titles start at
+// y 64, which is what the disc and text scales in `header_layout` are chosen
+// against. Retitle a slide higher than that and the two will meet.
+def sections = ["Supporting Effectful Programs",
+                "Extensions via Compilation",
+                "Verified Optimizer Framework"]
+// where each stands, shown after its name in the outline and nowhere else
+def section_tags = ["(OOPSLA 2026)", "(Under Submission)", "(Future Work)"]
+
+fun section_canvas():
+  as_pict(slide_canvas(~width: slide_width, ~height: slide_height,
+                       ~background: hex("FFFFFF")))
+
+// The outline and the header are the one text on screen for the whole talk, and the
+// only text that names no face: `slidehelpers` draws them with `current_font`, whose
+// default is slideshow's rather than anything this deck declared or `check_fonts`
+// checked. Both entry points are wrapped so that they are built in the prose face,
+// which also picks up the numbers in the discs.
+fun in_prose_face(mk):
+  fun ():
+    parameterize { text.current_font: text.current_font() with (name = prose_font) }:
+      mk()
+
+// `~shots` is one picture per section, for the outline to show beside the sections
+// the talk has been through. This deck passes none: the eggcc talk cut its own out of
+// its slides in a `shots.rhm`, which was not carried over.
+//
+// A divider arrives from the side, where the slides within a section arrive from
+// below: turning to the outline is turning a page, and the show reads which from
+// the pict's own metadata (`transition_in`, in glide-pptx's `staged.rhm`).
+//
+// `~next` is the title of the slide that follows, which the press that puts the
+// list away writes at the title's place -- so that press is one gesture, the
+// outline going up and the next slide's title coming on, and the cut to the slide
+// then changes nothing. The slide it names has to be one built with `titled`, with
+// its title where `titled` puts it, and be the one that follows: the string is
+// its title constant, exported by the slide's own file, so the two cannot drift.
+//
+// `~opens` is for a slide with no title: a function that builds the picture that
+// slide opens on, as a transparent layer the size of the page. It is written the
+// same way, so the outline going up and the next slide's first picture coming on
+// are one press, and the show cuts to the slide.
+fun divider(k :: Int, ~shots: shots :: maybe(List) = #false,
+            ~next: next :: maybe(String) = #false,
+            ~opens: opens = #false):
+  in_prose_face(
+    fun ():
+      def coming:
+        cond
+        | opens: as_pict(opens())
+        | next:
+            put(pc.blank(~width: slide_width, ~height: slide_height),
+                title_text(next), title_x, title_y)
+        | ~else: #false
+      // only the first divider writes the list out; after that the list is familiar
+      // and what matters is which disc is lit
+      def p :~ pc.Pict = outline_to_header(sections, ~at: k, ~canvas: section_canvas(),
+                                           ~intro: k == 0, ~shots: shots, ~next: coming,
+                                           ~tags: section_tags)
+      // with a title to write, the rise ends on the next slide's opening picture,
+      // and the show sees that: the rise is the press that moves on, and the next
+      // slide is cut to
+      p.epoch_set_metadata(0, p.epoch_metadata(0) ++ { #'transition: #'right }))
+
+// The first slide of a section arrives on the picture its divider ends on -- the
+// header where this slide's header is, and the title -- and the show sees that for
+// itself and cuts to it rather than panning; likewise any slide the one before it
+// hands over to. Nothing has to be said here.
+fun in_section(k :: Int, mk):
+  in_prose_face(
+    fun ():
+      section_header(sections, ~at: k, ~canvas: as_pict(mk())))
+
+// A line built from its pieces, in the order they are written. A piece with a role
+// is one that stands for a node in the graph; `#false` is punctuation.
+fun segs_pict(segs :~ List) :: pc.Pict:
+  pc.beside(~vert: #'bottom,
+            & List.append(& for List ([role, ps] in segs): ps))
+
+// The named pieces of a line, as [role, pict, x offset from the line's left].
+fun segs_pieces(segs :~ List) :: List:
+  def values(out, _):
+    for values(acc :~ List = [], dx :~ Real = 0.0) ([role, ps] in segs):
+      def w: for values(t :~ Real = 0.0) (p :~ pc.Pict in ps): t + (p :~ pc.Pict).width
+      values((if role == #false
+              | acc
+              | acc ++ [[role, pc.beside(~vert: #'bottom, & ps), dx]]),
+             dx + w)
+  out
+
+// The robot, from the 2022 explanations talk, saying something. It is the deck's
+// one recurring character: it turns up when a moment is worth a face and nowhere
+// else, and never two at once.
+//
+// The sizes are per face rather than one height for all of them, because the ones
+// with something over their head -- a bulb, a question mark -- have it inside the
+// picture, so matching the image heights would leave those two with small heads.
+// These match the *heads*.
+def robot_art:
+  { #'idea: ["robot-idea.png", 135.6, 165.0],
+    #'puzzled: ["robot-puzzled.png", 133.4, 150.0],
+    #'thinking: ["robot-thinking.png", 150.0, 150.0],
+    #'teeth: ["robot-teeth.png", 112.0, 112.0],
+    #'smile: ["robot-smile.png", 122.9, 112.0],
+    #'frown: ["robot-frown.png", 122.9, 112.0] }
+fun robot(face) :: pc.Pict:
+  def [file, w, h] = (robot_art :~ Map)[face] :~ List
+  as_pict(image_pict(media(file), w, h))
+// Beside the words by default. `~above` puts it over them instead, for a bubble
+// that has to go somewhere narrow.
+//
+// `~scale` shrinks the *face*, never the words. A bubble that will not fit is a
+// bubble with too big a robot in it or one in the wrong place; it is never a reason
+// to set the deck's prose smaller than the deck sets it.
+fun robot_says(face, content :: pc.Pict, ~sep: sep :: Real = 16.0,
+               ~above: above :: Boolean = #false,
+               ~scale: k :: Real = 1.0) :: pc.Pict:
+  def r = robot(face).scale(k)
+  if above
+  | pc.stack(~sep: sep, ~horiz: #'center, r, content)
+  | pc.beside(~sep: sep, ~vert: #'center, r, content)
+
+// A magic wand, for the one bubble that says a hard problem has a practical way
+// round it. Drawn from paths like everything else, so it writes: a rod with round
+// ends, a four-pointed star at its tip and two sparkles off it, in the gold the
+// rule chips are drawn in.
+def wand_gold = draw.Color(245, 197, 24)
+def wand_gold_line = draw.Color(154, 107, 0)
+fun star_path(cx :: Real, cy :: Real, outer :: Real, inner :: Real) :: draw.Path:
+  def p = draw.Path()
+  for (i in 0..8):
+    def r = if i mod 2 == 0 | outer | inner
+    def a = i * math.pi / 4 - math.pi / 2
+    def pt = [cx + r * math.cos(a), cy + r * math.sin(a)]
+    if i == 0 | p.move_to(pt) | p.line_to(pt)
+  p.close()
+  p
+// A pickaxe, for the pointer that says which e-class extraction is taking a term
+// out of: a handle up to the right and a curved head across its top, whose lower
+// tip is the one that strikes -- so, stood left of a class, it is about to strike
+// it. `~facing: #'left` mirrors it, for standing to the right of one. Drawn from
+// paths, so it writes: the handle as one stroke, the head as a shape.
+def pick_handle = draw.Color(120, 78, 40)
+def pick_steel = draw.Color(96, 102, 112)
+def pick_steel_line = draw.Color(40, 44, 52)
+fun pickaxe(~size: size :: Real = 80.0, ~facing: facing = #'right) :: pc.Pict:
+  def k = size / 100.0
+  fun x(v :: Real) :: Real: (if facing == #'left | 100.0 - v | v) * k
+  fun y(v :: Real) :: Real: v * k
+  def handle = draw.Path()
+  handle.move_to([x(12.0), y(94.0)])
+  handle.line_to([x(68.0), y(33.0)])          // up into the underside of the head
+  def head = draw.Path()
+  head.move_to([x(28.0), y(12.0)])
+  // the outer edge, over to the striking tip, and the inner edge back
+  head.curve_to([x(72.0), y(4.0)], [x(94.0), y(36.0)], [x(96.0), y(74.0)])
+  head.curve_to([x(82.0), y(48.0)], [x(62.0), y(30.0)], [x(28.0), y(12.0)])
+  head.close()
+  pc.overlay(~horiz: #'left, ~vert: #'top,
+             written_stroke(handle, ~width: size, ~height: size,
+                            ~pen: draw.Pen(~color: pick_handle, ~width: 9.0 * k, ~cap: #'round)),
+             written_shape(head, ~width: size, ~height: size,
+                           ~fill: pick_steel, ~line: pick_steel_line, ~line_width: 2.0))
+
+fun wand(~size: size :: Real = 120.0) :: pc.Pict:
+  def k = size / 120.0
+  def rod = draw.Path()
+  rod.move_to([22.0 * k, 104.0 * k])
+  rod.line_to([76.0 * k, 50.0 * k])
+  fun star(cx, cy, outer, inner) :: pc.Pict:
+    written_shape(star_path(cx * k, cy * k, outer * k, inner * k),
+                  ~width: size, ~height: size,
+                  ~fill: wand_gold, ~line: wand_gold_line, ~line_width: 2.0)
+  pc.overlay(~horiz: #'left, ~vert: #'top,
+             written_stroke(rod, ~width: size, ~height: size,
+                            ~pen: draw.Pen(~color: draw.Color(60, 60, 60), ~width: 11.0 * k,
+                                           ~cap: #'round)),
+             star(86.0, 36.0, 24.0, 8.0),
+             star(46.0, 30.0, 8.0, 3.0),
+             star(104.0, 76.0, 7.0, 2.5))
+
+// Keynote's little "program becomes a tree" icon in the top-right corner.
+fun with_icon(canvas :: pc.Pict) :: pc.Pict:
+  fun box():
+    shape_pict(~width: 23.528, ~height: 23.528,
+               ~geom: preset_geom("roundRect", [pair("adj", "val 30640")]),
+               ~fill: hex("FFFFFF"), ~line: make_stroke(hex("000000"), ~width: 3.0))
+  def [b1, b2, b3, b4, b5, b6, b7] = for List (i in 0..7): box()
+  // Each bar answers to a name of its own. The tag comes from the call, where
+  // Glide can trace an editor correction back to this source location.
+  fun bar(x, y, w, ~tag: tag :: String, ~nudge: nudge = #false):
+    at(x, y, ~tag: tag, ~nudge: nudge,
+       shape_pict(~width: w, ~height: 5.15, ~fill: hex("929292")))
+  def icon:
+    group_pict(~width: 327.683, ~height: 182.827,
+               at(0.0, 62.869, ~name: "Group (2)",
+                  group_pict(~width: 106.985, ~height: 66.994,
+                             at(0.0, 0.0, ~name: "Rectangle",
+                                shape_pict(~width: 106.985, ~height: 66.994, ~fill: hex("FFFFFF"),
+                                           ~line: make_stroke(hex("000000"), ~width: 1.0))),
+                             bar(4.646, 4.397, 60.549, ~tag: "Bar 1"),
+                             bar(11.612, 11.976, 64.295, ~tag: "Bar 2"),
+                             bar(11.612, 19.555, 79.846, ~tag: "Bar 3"),
+                             bar(19.007, 27.133, 34.404, ~tag: "Bar 4"),
+                             bar(11.612, 34.712, 49.795, ~tag: "Bar 5"),
+                             bar(19.007, 42.29, 56.852, ~tag: "Bar 6"),
+                             bar(11.612, 49.869, 47.325, ~tag: "Bar 7"),
+                             bar(11.612, 57.447, 90.727, ~tag: "Bar 8"))),
+               at(193.792, 0.0, ~name: "Group (3)",
+                  group_pict(~width: 133.891, ~height: 182.827,
+                             at(110.363, 159.299, ~name: "Rounded Rectangle", b1),
+                             at(82.772, 107.433, ~name: "Rounded Rectangle (2)", b2),
+                             at(55.182, 159.299, ~name: "Rounded Rectangle (3)", b3),
+                             at(55.182, 53.717, ~name: "Rounded Rectangle (4)", b4),
+                             at(32.239, 107.433, ~name: "Rounded Rectangle (5)", b5),
+                             at(0.0, 159.299, ~name: "Rounded Rectangle (6)", b6),
+                             at(55.182, 0.0, ~name: "Rounded Rectangle (7)", b7))),
+               at(150.474, 85.484, ~name: "Arrow",
+                  shape_pict(~width: 37.732, ~height: 21.764,
+                             ~geom: preset_geom("rightArrow",
+                                                [pair("adj1", "val 34890"), pair("adj2", "val 56320")]),
+                             ~fill: hex("000000"))))
+  arrows(~on: put(canvas, icon, 1476.341, 50.118),
+         [[b2, b1], [b2, b3], [b5, b3], [b5, b6], [b7, b4], [b4, b1], [b4, b2], [b4, b5]],
+         ~line_width: 2, ~gap: 0)
+
+// What is drawn over what, bottom to top:
+//
+//   band_rule    the rule box -- under the picture it is about, so a region or a
+//                node that arrives while the rule is still up is drawn over it
+//   band_below   the regions round the classes
+//   band_nodes   the nodes
+//   band_wires   the graph's own arrows, over the nodes and the regions, so an
+//                arrowhead is never tucked behind a box and a dashed equivalence
+//                inside a class is not washed out by it
+//   band_point   the pointers a rule lays over the picture while it matches -- over
+//                the rule too, so each one reads from the variable it starts at
+//                rather than from the point where it leaves the box
+//   band_chip    the chips laid over the rule's variables -- a band of their own,
+//                since two things in one band have no order between them and a chip
+//                behind the box it is laid on is invisible
+//   band_callout the bubbles
+//   band_flight  whatever is in flight, so a copy on its way from the rule into the
+//                graph is never behind the box it left
+def band_rule = band_below - 1
+def band_wires = band_nodes + 1
+def band_point = band_nodes + 2
+def band_chip = band_nodes + 3
+def band_callout = band_nodes + 4
+def band_flight = band_nodes + 5

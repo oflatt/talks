@@ -1,0 +1,48 @@
+# The talk, and a PDF of it to fall back on if the show crashes live.
+#
+#   make               build talk.pdf: slideshow's own printer, one page per press
+#   make show          run the talk
+#   make show SKIP=20  run it from slide 21, without building the twenty before
+#   make frames        render every epoch to frames/ as PNGs, for checking a change
+#   make check         list every press's duration and flag presses that change nothing
+#   make test          check the reusable helpers and starter
+#   make starter       show the example to copy for a new talk
+#   make clean         drop the PDF and the compiled code
+#
+# HELPERS.md says how the slides are built.
+
+# The deck depends on nothing outside this folder but a Rhombus snapshot with
+# slideshow: its reusable code, drawing runtime and fonts live in `slidehelpers/`.
+RACKET ?= racket
+RACO ?= raco
+FRAMES ?= frames
+SOURCES := $(wildcard *.rhm) $(wildcard slidehelpers/*.rhm) $(wildcard slidehelpers/glide/*.rhm) $(wildcard slidehelpers/glide/*.rkt) $(wildcard slidehelpers/fonts/*) $(wildcard media/*)
+
+.PHONY: all show frames check test starter clean
+
+all: talk.pdf
+
+# `-c` condenses each animation to the picture it lands on; `-e` prints at the
+# screen's size rather than on paper. The page in the corner carries the same
+# number the live show does, which is the one to find after a crash.
+talk.pdf: $(SOURCES)
+	$(RACO) slideshow --widescreen --pdf -c -e -o $@ talk.rhm
+
+show:
+	$(RACKET) talk.rhm $(if $(SKIP),--skip $(SKIP))
+
+frames:
+	$(RACKET) snapshot.rhm $(FRAMES)
+
+check:
+	$(RACKET) verify.rhm
+
+test:
+	$(RACKET) helpers-test.rhm
+
+starter:
+	$(RACKET) starter.rhm
+
+clean:
+	rm -f talk.pdf
+	rm -rf compiled slidehelpers/compiled slidehelpers/glide/compiled

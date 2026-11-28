@@ -1,0 +1,229 @@
+#lang rhombus/and_meta
+// The congruence pass, on the running example: the program is lowered a step at a
+// time, and then the lowered program is run.
+//
+// The source program is at the top. A press rewrites one part of it in place:
+//
+//   a nested pattern      becomes a flat query that follows `UF` to leaders
+//   a union               becomes a `UF` link
+//   each run              is followed by saturating the maintenance rules M
+//   M                     is path compression and congruence, as ordinary rules
+//
+// What the pass adds is in the pink of explicit equality. Under the program the
+// lowered program then runs: the same terms as before, with `UF` terms where the
+// dashed lines were, the last of them put there by M's congruence rule. One more
+// press adds a `ProofTrace` term to each rule's actions.
+//
+// The lowering is simplified from the paper's: it leaves out the links from a term
+// to itself, and links a union's two sides directly rather than through `min`.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "slidehelpers/magicmove.rhm" open
+  "theme.rhm" open
+  "eggmath.rhm" open
+  "intro_example.rhm" open
+  "eq_terms.rhm" open
+  "slidehelpers/write.rhm".faded
+  "slidehelpers/write.rhm".popped
+  pict as pc
+  draw
+
+export:
+  slide_lowering
+
+def px = 34.0
+def x0 = 60.0
+def indent = 50.0
+def leading = 56.0
+def top = 86.0
+fun line_y(i :: Real) :: Real: top + i * leading
+def trace_color = draw.Color(0, 128, 116)
+def comment_color = draw.Color(125, 125, 125)
+
+fun e(s :: String, ~color: color = "black") :: pc.Pict: egg(s, ~size: px, ~color: color)
+// Several runs on one baseline, each `[string, colour]`. A run in the pink of
+// explicit equality is something the pass added, and it pops in whole: written out
+// letter by letter, a line of a dozen `UF` atoms takes three seconds.
+fun runs(parts :~ List) :: pc.Pict:
+  pc.beside(~vert: #'baseline,
+            & for List ([s, color] in parts):
+                if color == equality_color
+                | popped(e(s, ~color: color), ~weight: 0.5)
+                | e(s, ~color: color))
+
+// ------------------------------------------------------------------ the program
+def l_insert = e("run {⊤ ⇒ Mul(Div(Mul(\"a\", 2), 2), 2)};")
+def l_open = e("saturate(run {")
+def close_src = e("})")
+def close_low = runs([["};  ", "black"], ["saturate(run M)", equality_color], [")", "black"]])
+
+// A rule in three pieces -- its query, its arrow and its actions -- so that a press
+// can rewrite one and slide the others along. `[source, lowered]` for the two
+// that change.
+class Rule(color, query :: List, action :: List, trace :: pc.Pict, last :: String)
+def rule_1:
+  Rule(rule1_color,
+       [e("t = Mul(x, 2)", ~color: rule1_color),
+        runs([["Mul(c, d)", rule1_color],
+              [" ∧ UF(c, x) ∧ UF(d, 2) ∧ UF(Mul(c, d), t)", equality_color]])],
+       [e("union(t, Shl(x, 1))", ~color: rule1_color),
+        runs([["UF(Shl(x, 1), t)", equality_color]])],
+       popped(e(", ProofTrace(1, c, d, x, t)", ~color: trace_color), ~weight: 0.5),
+       ";")
+def rule_2:
+  Rule(rule2_color,
+       [e("t = Div(Shl(x, 1), 2)", ~color: rule2_color),
+        // the join that matters is written out: the division's operand and some
+        // shift share a leader. The rest of its `UF` atoms are elided.
+        runs([["Div(c, d)", rule2_color], [" ∧ UF(c, s) ∧ ", equality_color],
+              ["Shl(e, f)", rule2_color],
+              [" ∧ UF(Shl(e, f), s) ∧ UF(e, x) ∧ …", equality_color]])],
+       [e("union(t, x)", ~color: rule2_color),
+        runs([["UF(t, x)", equality_color]])],
+       popped(e(", ProofTrace(2, …)", ~color: trace_color), ~weight: 0.5),
+       "")
+// a rule's pieces as frame entries: which query, which actions, and whether the trace
+fun rule_at(n :: Int, r :: Rule, row :: Real, ~query: q :: Int, ~action: a :: Int,
+            ~trace: traced :: Boolean = #false) :: Map:
+  def y = line_y(row)
+  def query :~ pc.Pict = r.query[q]
+  def to = e(" ⇒ ", ~color: r.color)
+  def action :~ pc.Pict = r.action[a]
+  def x_to = x0 + indent + query.width
+  def x_act = x_to + to.width
+  def x_end = x_act + action.width
+  { [#'query, n]: [query, x0 + indent, y],
+    [#'to, n]: [to, x_to, y],
+    [#'action, n]: [action, x_act, y] }
+    ++ (if traced | { [#'trace, n]: [r.trace, x_end, y] } | {})
+    ++ (if r.last == ""
+        | {}
+        | { [#'last, n]: [e(r.last, ~color: r.color), x_end + (if traced | r.trace.width | 0.0), y] })
+
+// The maintenance rules. Each has a word beside it saying which it is.
+def m_open = runs([["M = {", equality_color]])
+def m_compress = runs([["UF(a, b) ∧ UF(b, c) ∧ b ≠ c ⇒ subsume(UF(a, b)), UF(a, c);", equality_color]])
+def m_congr_1 = runs([["Mul(a, b) ∧ Mul(c, d) ∧ UF(a, r) ∧ UF(c, r) ∧ UF(b, q) ∧ UF(d, q)", equality_color]])
+def m_congr_2 = runs([["∧ UF(Mul(a, b), y) ∧ UF(Mul(c, d), z) ∧ y ≠ z ⇒ UF(z, y) }", equality_color]])
+fun remark(s :: String) :: pc.Pict:
+  prose_text(s, ~size: 28.0, ~italic: #true, ~color: comment_color, ~arrive: #'pop)
+def m_x = x0 + m_open.width + 14.0
+def m_rows = [6.0, 7.0, 8.0]
+def m_compress_at:
+  { #'m_open: [m_open, x0, line_y(m_rows[0])],
+    #'m_compress: [m_compress, m_x, line_y(m_rows[0])],
+    #'m_compress_is: [remark("path compression"), m_x + m_compress.width + 40.0,
+                      line_y(m_rows[0]) + 6.0] }
+def m_congr_at:
+  { #'m_congr_1: [m_congr_1, m_x, line_y(m_rows[1])],
+    #'m_congr_2: [m_congr_2, m_x + 30.0, line_y(m_rows[2])],
+    #'m_congr_is: [remark("congruence"), m_x + 30.0 + m_congr_2.width + 40.0,
+                   line_y(m_rows[2]) + 6.0] }
+
+// The bar behind the line that is running.
+def bar_pad = 9.0
+fun bar(rows :: Int, width :: Real) :: pc.Pict:
+  faded(pc.rectangle(~width: width, ~height: (rows - 1) * leading + l_insert.height + 2 * bar_pad,
+                     ~line: #false, ~rounded: 10.0, ~fill: draw.Color(38, 132, 235, 0.16)))
+def bar_w = 1790.0
+def bar_one = bar(1, bar_w)
+def bar_two = bar(2, bar_w)
+fun bar_at(row :: Real, ~rows: n :: Int = 1) :: Map:
+  { #'bar: [(if n == 1 | bar_one | bar_two), x0 - 18.0, line_y(row) - bar_pad, band_below] }
+
+// ------------------------------------------------------------------ the graph
+// The spread-out graph of the slide before, smaller, along the bottom.
+def graph_scale = 0.78
+fun strip_at([x :: Real, y :: Real]) :: List: [x, 640.0 + (y - 170.0) * 0.569]
+def g :~ Map = intro_graph
+def small_nodes:
+  for values(m :~ Map = {}) (key in (g[#'nodes] :~ Map).keys()):
+    m ++ { key: ((g[#'nodes] :~ Map)[key] :~ pc.Pict).scale(graph_scale) }
+def small_links:
+  for values(m :~ Map = {}) (key in [#'eq_a, #'eq_in, #'eq_mid, #'eq_out]):
+    m ++ { key: link_node("UF").scale(graph_scale) }
+def link_spot :~ Map:
+  { #'eq_a: [1080.0, 170.0], #'eq_in: [600.0, 500.0],
+    #'eq_mid: [1080.0, 500.0], #'eq_out: [1560.0, 500.0] }
+fun terms(keys :~ List) :: Map:
+  for values(m :~ Map = {}) (key in keys):
+    def [cx, cy] = strip_at(spread[key])
+    m ++ { key: centred(small_nodes[key], cx, cy) }
+fun ufs(keys :~ List) :: Map:
+  for values(m :~ Map = {}) (key in keys):
+    def [cx, cy] = strip_at(link_spot[key])
+    m ++ { key: centred(small_links[key], cx, cy) }
+fun ops(edges :~ List) :: List:
+  for List (edge :~ List in edges):
+    keep_when edge[0] == #'op
+    edge
+
+// The program lower on the page by `dy`: while it is being lowered it has the page
+// to itself and stands in the middle of it, and it goes up to make room when the
+// graph arrives to run it.
+def lowering_drop = 180.0
+fun dropped(m :~ Map, dy :: Real) :: Map:
+  for values(out :~ Map = {}) (key in m.keys()):
+    def entry :~ List = m[key]
+    out ++ { key: [entry[0], entry[1], (entry[2] :~ Real) + dy] ++ entry.drop(3) }
+
+fun slide_lowering():
+  def page = page_canvas()
+  def fixed = { #'insert: [l_insert, x0, line_y(0.0)], #'open: [l_open, x0, line_y(1.0)] }
+  fun program(~q1: q1 :: Int, ~a1: a1 :: Int, ~r2: r2 :: Int, ~closed: closed :: Int,
+              ~traced: traced :: Boolean = #false) :: Map:
+    fixed ++ rule_at(1, rule_1, 2.0, ~query: q1, ~action: a1, ~trace: traced)
+      ++ rule_at(2, rule_2, 3.0, ~query: r2, ~action: r2, ~trace: traced)
+      ++ { #'close: [(if closed == 0 | close_src | close_low), x0, line_y(4.0)] }
+  def source = program(~q1: 0, ~a1: 0, ~r2: 0, ~closed: 0)
+  def step_1 = program(~q1: 1, ~a1: 0, ~r2: 0, ~closed: 0)
+  def step_2 = program(~q1: 1, ~a1: 1, ~r2: 0, ~closed: 0)
+  def step_3 = program(~q1: 1, ~a1: 1, ~r2: 1, ~closed: 0)
+  def step_4 = program(~q1: 1, ~a1: 1, ~r2: 1, ~closed: 1)
+  def step_5 = step_4 ++ m_compress_at
+  def lowered = step_5 ++ m_congr_at
+  // running it
+  def term_keys = [#'a, #'two, #'mul_in, #'div, #'mul_out]
+  def all_terms = term_keys ++ [#'shl_in, #'one, #'shl_out]
+  def e_term = ops(g[#'term_edges])
+  def e_shl = e_term ++ ops(g[#'shl_in_edges]) ++ ops(g[#'shl_out_edges])
+  def uf_shl:
+    [[#'link, #'eq_in, #'shl_in], [#'link, #'eq_in, #'mul_in],
+     [#'link, #'eq_out, #'shl_out], [#'link, #'eq_out, #'mul_out]]
+  def uf_div = [[#'link, #'eq_a, #'div], [#'link, #'eq_a, #'a]]
+  def uf_congr = [[#'link, #'eq_mid, #'mul_out], [#'link, #'eq_mid, #'mul_in]]
+  def run_1 = Frame(~picts: lowered ++ bar_at(0.0) ++ terms(term_keys), ~edges: e_term)
+  def run_2:
+    Frame(~picts: lowered ++ bar_at(2.0) ++ terms(all_terms) ++ ufs([#'eq_in, #'eq_out]),
+          ~edges: e_shl ++ uf_shl)
+  def run_3:
+    Frame(~picts: lowered ++ bar_at(3.0) ++ terms(all_terms) ++ ufs([#'eq_in, #'eq_out, #'eq_a]),
+          ~edges: e_shl ++ uf_shl ++ uf_div)
+  def every_uf = ufs([#'eq_in, #'eq_out, #'eq_a, #'eq_mid])
+  def run_4:
+    Frame(~picts: lowered ++ bar_at(m_rows[1], ~rows: 2) ++ terms(all_terms) ++ every_uf,
+          ~edges: e_shl ++ uf_shl ++ uf_div ++ uf_congr)
+  def run_5:
+    Frame(~picts: lowered ++ bar_at(m_rows[0]) ++ terms(all_terms) ++ every_uf,
+          ~edges: e_shl ++ spread_links)
+  def traced:
+    Frame(~picts: program(~q1: 1, ~a1: 1, ~r2: 1, ~closed: 1, ~traced: #true)
+                    ++ m_compress_at ++ m_congr_at ++ terms(all_terms) ++ every_uf,
+          ~edges: e_shl ++ spread_links)
+  magic_slide(
+    page,
+    [Frame(~picts: dropped(source, lowering_drop)),
+     // lowering: the first rule's query, then its union; the second rule; the schedule
+     Frame(~picts: dropped(step_1, lowering_drop)), Frame(~picts: dropped(step_2, lowering_drop)),
+     Frame(~picts: dropped(step_3, lowering_drop)), Frame(~picts: dropped(step_4, lowering_drop)),
+     // the maintenance rules the schedule now saturates
+     Frame(~picts: dropped(step_5, lowering_drop)), Frame(~picts: dropped(lowered, lowering_drop)),
+     // and the lowered program, run: it goes up to make room, the first command lit,
+     // and then that command inserts the term
+     Frame(~picts: lowered ++ bar_at(0.0)),
+     run_1, run_2, run_3, run_4, run_5,
+     // a record of each firing, for proofs
+     traced],
+    ~wire: link_wire(~operands: "black"))

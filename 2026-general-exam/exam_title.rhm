@@ -1,0 +1,88 @@
+#lang rhombus/and_meta
+// The exam's title slide, and the same picture again at the end with the question.
+//
+// The backdrop is the abstract e-graph the eggcc talk opened on. Over it: the
+// title, the speaker, and the school's mark. Nothing else is written here.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "theme.rhm" open
+  "backdrop.rhm" open
+  pict as pc
+  draw
+
+export:
+  exam_title
+  slide_title
+  slide_end
+
+def exam_title = "E-Graphs for Everything"
+def exam_author = "Oliver Flatt"
+
+// Where the words sit: the title's left edge is the deck's own left margin, and the
+// block of title and name is centred a little above the middle of the slide.
+def title_left = 120.0
+def title_top = 330.0
+def title_size = 132.0
+def author_size = 64.0
+def author_gap = 44.0
+
+// A band of near-white behind the words, so they are read against the paper rather
+// than against the graph. It fades in and out at its top and bottom edges instead of
+// starting at a line.
+def band_alpha = 0.88
+fun soft_band(top :: Real, bottom :: Real, ~feather: feather :: Real = 90.0) :: pc.Pict:
+  def strips = 18
+  def step = feather / strips
+  def board = pc.blank(~width: slide_width, ~height: slide_height)
+  fun strip(q :: pc.Pict, y :: Real, h :: Real, a :: Real) :: pc.Pict:
+    put(q, pc.rectangle(~width: slide_width, ~height: h + 1.0,
+                        ~fill: draw.Color(255, 255, 255, a), ~line: #false),
+        0.0, y)
+  def rising:
+    for values(q :~ pc.Pict = board) (i in 0..strips):
+      def u = (i + 1) / strips
+      strip(q, top - feather + i * step, step, band_alpha * u * u * (3.0 - 2.0 * u))
+  def solid = strip(rising, top, bottom - top, band_alpha)
+  for values(q :~ pc.Pict = solid) (i in 0..strips):
+    def u = 1.0 - i / strips
+    strip(q, bottom + i * step, step, band_alpha * u * u * (3.0 - 2.0 * u))
+
+def title_words:
+  pc.text(exam_title,
+          ~font: draw.Font(~in_pixels: #true, ~name: prose_font, ~size: title_size,
+                           ~weight: #'bold))
+def author_words:
+  pc.text(exam_author,
+          ~font: draw.Font(~in_pixels: #true, ~name: prose_font, ~size: author_size))
+
+// The title page, as a still: both slides that show it draw exactly this.
+fun title_page() :: pc.Pict:
+  def author_top = title_top + title_words.height + author_gap
+  def under = as_pict(slide_canvas(~width: slide_width, ~height: slide_height,
+                                   ~background: hex("FFFFFF"),
+                                   at(0.0, 0.0, ~name: "E-graph backdrop",
+                                      backdrop().snapshot().handle)))
+  def banded = put(under, soft_band(title_top - 30.0, author_top + author_words.height + 30.0),
+                   0.0, 0.0)
+  def titled_page = put(banded, title_words, title_left, title_top)
+  def named = put(titled_page, author_words, title_left + 6.0, author_top)
+  // the school's mark, bottom left, as the eggcc title had it
+  put(named,
+      as_pict(image_pict(media("image2.png"), 616.548, 101.578,
+                         ~crop: [0.121, 0.318, 0.135, 0.37])),
+      -4.619, 984.406)
+
+fun slide_title():
+  title_page()
+
+// The talk ends where it began, and a press asks for questions.
+fun slide_end():
+  def page = title_page()
+  def ask:
+    put(blank_slide,
+        make_bubble(~color: talk_green, ~padding: 36.0,
+                    prose_text("Questions?", ~size: 84.0, ~bold: #true)),
+        1180.0, 640.0)
+  reveal(page, ask)

@@ -1,0 +1,143 @@
+#lang rhombus/and_meta
+// E-graphs in practice: the tools that use them, and what each asks of an e-graph
+// beyond rewriting.
+//
+// The grid is the eggcc talk's, with two tools added (Lean's `egg` tactic and
+// Halide's egglog-based instruction selector) and the tools regrouped so that each
+// feature's users sit together. That is what lets every bubble stand next to what
+// it points at: proofs, analysis and effects between the two rows, each under or
+// over its tools, and binding under the bottom row.
+//
+//   top:     Herbie    Intel   Lean    Halide    Numba      ...and more
+//   bottom:  Certora   SQL     CAD     Luminal   MLIR       Cranelift
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "theme.rhm" open
+  "slidehelpers/write.rhm".ink_bounds
+  pict as pc
+  draw
+
+export:
+  slide_practice
+
+// ------------------------------------------------------------------ the grid
+def cols = 6
+def slot_w = slide_width / cols
+def box_w = 250.0
+def box_h = 150.0
+def box_top = [198.0, 658.0]
+def caption_size = 36.0
+def caption_gap = 8.0
+def note_size = 28.0
+def note_gap = 6.0
+def note_color = draw.Color(95, 95, 95)
+fun slot_mid(c :: Int) :: Real: c * slot_w + slot_w / 2
+
+// a logo at the proportions given, scaled to fit the box
+fun fitted(file :: String, w :: Real, h :: Real, ~crop: crop = #false) :: pc.Pict:
+  def k = math.min(box_w / w, box_h / h)
+  as_pict(image_pict(media(file), w * k, h * k, ~crop: crop))
+fun ink_box(p :: pc.Pict) :: List: ink_bounds(p) || [0.0, 0.0, p.width, p.height]
+
+// One tool: its field over its logo, and its name under it where the logo does not
+// say. The answer is the pieces to draw, as `[pict, x, y]`, and the box round all of
+// them, as `[x, y, w, h]`, which is what a bubble points at.
+class Tile(pieces :: List, bounds :: List)
+fun tile(row :: Int, col :: Int, logo :: pc.Pict, captions :~ List,
+         ~note: note :: maybe(String) = #false) :: Tile:
+  def mid = slot_mid(col)
+  def top = box_top[row]
+  def [x0, y0, x1, y1] = ink_box(logo)
+  def logo_piece = [logo, mid - (x1 - x0) / 2 - x0, top + (box_h - (y1 - y0)) / 2 - y0]
+  def word:
+    pc.stack(~sep: 0.0, ~horiz: #'center,
+             & for List (s in captions): prose_text(s, ~size: caption_size, ~arrive: #'pop))
+  def word_piece = [word, mid - word.width / 2, top - caption_gap - word.height]
+  def note_piece:
+    if note
+    | def n = prose_text(note, ~size: note_size, ~color: note_color, ~arrive: #'pop)
+      [n, mid - n.width / 2, top + box_h + note_gap]
+    | #false
+  def pieces = [word_piece, logo_piece] ++ (if note_piece | [note_piece] | [])
+  def half = math.max(box_w, word.width) / 2
+  def y_top = top - caption_gap - word.height
+  def y_bottom = top + box_h + (if note_piece | note_gap + (note_piece[0] :~ pc.Pict).height | 0.0)
+  Tile(pieces, [mid - half, y_top, 2 * half, y_bottom - y_top])
+
+def tiles :~ Map:
+  { #'herbie: tile(0, 0, fitted("image17.png", 558.478, 250.198), ["Floating Point"],
+                   ~note: "(Herbie)"),
+    #'intel: tile(0, 1, fitted("image19.png", 371.484, 246.071), ["RTL Optimization"]),
+    #'lean: tile(0, 2, fitted("lean.png", 2400.0, 900.0), ["Theorem Proving"]),
+    #'halide: tile(0, 3, fitted("halide.png", 460.0, 460.0), ["Image Processing"],
+                   ~note: "(Halide)"),
+    #'numba: tile(0, 4, fitted("image13.png", 280.727, 280.727), ["Python Simulations"]),
+    #'certora: tile(1, 0, fitted("certora.png", 600.0, 174.0), ["Verification"]),
+    #'sql: tile(1, 1, fitted("image15.png", 276.435, 285.65), ["SQL"]),
+    #'cad: tile(1, 2, fitted("image14.png", 375.394, 295.819, ~crop: [0.0, 0.0, 0.1, 0.0]),
+                ["CAD"], ~note: "(Szalinski)"),
+    #'luminal: tile(1, 3, fitted("image18.png", 264.568, 264.568), ["ML Kernels"],
+                    ~note: "(Luminal)"),
+    #'mlir: tile(1, 4, fitted("image20.png", 633.867, 253.547), ["DSL Optimizations"]),
+    #'cranelift: tile(1, 5, fitted("image16.png", 404.626, 232.136), ["WASM"],
+                      ~note: "(Cranelift)") }
+def reading_order:
+  [#'herbie, #'intel, #'lean, #'halide, #'numba,
+   #'certora, #'sql, #'cad, #'luminal, #'mlir, #'cranelift]
+
+// A stage: its pieces on a transparent layer, each at its place on the slide.
+fun layer(pieces :: List) :: pc.Pict:
+  for values(p :~ pc.Pict = blank_slide) ([q, x, y] in pieces): put(p, q, x, y)
+
+// ------------------------------------------------------------------ the bubbles
+fun words(lines :~ List) :: pc.Pict:
+  prose_stack(for List (s in lines): [[s, #'bold]])
+
+// A bubble whose body is centred on `cx` with its top at `y`, pointing at the tiles
+// named. Each spike stops at the edge of a tile -- its field, its logo and its name
+// together -- so no spike runs through a word.
+fun pointing(keys :~ List, lines :~ List, ~cx: cx :: Real, ~y: y :: Real,
+             ~color: color = talk_blue) :: pc.Pict:
+  def padding = 22.0
+  def content = words(lines)
+  def slot = pc.blank(~width: 1.0, ~height: 1.0)
+  def markers:
+    for List (key in keys):
+      def [x, ty, w, h] = (tiles[key] :~ Tile).bounds
+      [pc.blank(~width: w, ~height: h), x, ty]
+  def placed = layer([[slot, cx - content.width / 2 - padding, y]] ++ markers)
+  multi_callout(~on: placed, ~place: slot,
+                ~at: for List ([m, _, _] in markers): m,
+                ~color: color, ~padding: padding, ~base: 20.0, content)
+
+fun slide_practice():
+  def page = page_canvas()
+  // One layer for the whole grid, in reading order: `write` plays a layer's parts
+  // in the order they were put down, each starting part way through the one before.
+  def grid:
+    layer(List.append(& for List (key in reading_order): (tiles[key] :~ Tile).pieces))
+  def more:
+    def word = prose_text("…and more!", ~size: 44.0, ~arrive: #'pop)
+    layer([[word, slot_mid(5) - word.width / 2, box_top[0] + (box_h - word.height) / 2]])
+  // what they have in common, over the whole grid
+  def all_need:
+    def b = make_bubble(~color: talk_red, ~padding: 26.0,
+                        words(["All require e-graph extensions"]))
+    layer([[b, slide_width / 2 - b.width / 2, 24.0]])
+  // The four features. Three stand between the rows, each under or over what it
+  // points at; binding, whose users are all in the bottom row, stands under it.
+  def proofs:
+    pointing([#'herbie, #'intel, #'lean], ["Require proof production"],
+             ~cx: 440.0, ~y: 452.0)
+  def effects:
+    pointing([#'numba, #'luminal, #'mlir, #'cranelift], ["Effectful programs"],
+             ~cx: 1530.0, ~y: 452.0)
+  def binding:
+    pointing([#'sql, #'cad, #'luminal, #'mlir, #'cranelift], ["Programs with binding"],
+             ~cx: slot_mid(3), ~y: 932.0)
+  def analysis:
+    pointing([#'halide, #'luminal], ["Rewrites require analysis", "and multipatterns"],
+             ~cx: 1010.0, ~y: 430.0)
+  staged(page, [grid, more, all_need, proofs, effects, binding, analysis])

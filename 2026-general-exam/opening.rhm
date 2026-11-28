@@ -1,0 +1,324 @@
+#lang rhombus/and_meta
+// The slides the talk opens with: the title, the grid of tools built on e-graphs,
+// and that same grid again with the ones that need effects marked.
+
+import:
+  "slidehelpers/glide/runtime.rhm" open
+  "slidehelpers/main.rhm" open
+  "theme.rhm" open
+  "backdrop.rhm" open
+  "slidehelpers/write.rhm".ink_bounds
+  pict as pc
+  draw
+
+export:
+  author_lines
+  talk_title_lines
+  more_box
+  slide_1
+  slide_2
+  slide_20
+  team
+  useful_title
+
+// -------------------------------------------------------------------------------------
+// slide_1: the title, and then what its one unusual word means.
+//
+// A press points at "Effectful" in the title and says it: side-effects. The word's
+// place is measured off the rendered title -- the title is Keynote's text box, laid
+// out by the runtime rather than by this deck -- and holds as long as the title does.
+def effectful_box = [107.0, 459.0, 424.0, 83.0]
+fun slide_1():
+  def [x, y, w, h] = effectful_box
+  // under the title's left half, above the row of logos
+  def note:
+    bubble_at(pc.blank(~width: w, ~height: h), ~spot: [x, y], ~body: [180.0, 610.0],
+              ~content: prose([["side-effects", #'bold],
+                               [" (e.g. mutating memory, I/O, etc.)", #'plain]]))
+  reveal(as_pict(title_canvas()), note)
+
+// The title slide as Keynote had it, which is also how the talk ends.
+fun title_canvas(): slide_canvas(
+  ~width: slide_width, ~height: slide_height,
+  ~background: hex("FFFFFF"),
+  // The picture behind everything: an e-graph, abstractly, with one state walk
+  // through it in blue -- see `backdrop.rhm`. It replaces the stock network that
+  // Keynote had here (`image1.png`). A hand-drawn pict is an element like any other
+  // once it is a pict handle.
+  at(0.0, 0.0, ~name: "E-graph backdrop", backdrop().snapshot().handle),
+  // a band of near-white behind the faces and the names, so they are read against
+  // the paper and not against the graph; it fades up into the picture rather than
+  // starting at a line
+  at(0.0, band_top, ~name: "Names band", names_band),
+  // Oliver Flatt, Anjali Pal, Yihong Zhang, Ryan Tjoa, Kirsten Graham, Alex Fischman,… (id 89)
+  // the names, under the faces and their marks, as large as the room over the
+  // school's logo allows
+  at(26.843, 858.0,
+     ~name: "Oliver Flatt, Anjali Pal, Yihong Zhang, Ryan Tjoa, Kirsten Graham, Alex Fischman,…",
+     textbox(~width: 1860.0, ~height: 124.0, ~autofit: #'shrink,
+             ~insets: insets(3.6, 3.6, 3.6, 3.6),
+             para(
+                  run(
+                      author_lines[0],
+                      ~font: prose_font, ~size: 46.0)),
+             para(
+                  run(author_lines[1],
+                      ~font: prose_font, ~size: 46.0)))),
+  // Efficient Extraction from Effectful E-Graphs (id 90)
+  at(95.0, 202.755, ~name: "Efficient Extraction from Effectful E-Graphs",
+     textbox(~width: 1730.0, ~height: 366.0, ~anchor: #'bottom, ~autofit: #'shrink,
+             ~insets: insets(4.0, 4.0, 4.0, 4.0),
+             para(~line_spacing: pair(#'percent, 0.8),
+                  run(talk_title_lines[0] +& " " +& talk_title_lines[1],
+                      ~font: prose_font, ~size: 116.0, ~bold: #true,
+                      ~spacing: -3.0)))),
+  // unknown.png (2) (id 91)
+  at(-4.619, 984.406, ~name: "unknown.png (2)",
+     image_pict(media("image2.png"), 616.548, 101.578,
+                ~crop: [0.121, 0.318, 0.135, 0.37])),
+  // the faces, in one row across the slide
+  & for List ([x, who, file, crop] in photo_row):
+      at(x, photo_y, ~name: who, image_pict(media(file), 115.0, 115.0, ~crop: crop)),
+  // and where each of them is, as a mark under the face -- two marks, one over the
+  // other, for someone in two places
+  & List.append(& for List ([x, who, _, _] in photo_row): affiliation_marks(x, who))
+)
+
+// the marks under one face, one under the other, each centred under it
+fun affiliation_marks(x :: Real, who :: String) :: List:
+  def places :~ List = affiliation[who]
+  def (marks, _):
+    for values(acc :~ List = [], y :~ Real = photo_y + 115.0 + 8.0) (p in places):
+      def [file, h] = affiliation_mark(p, mark_w)
+      def mark = at(x + (115.0 - mark_w) / 2, y, ~name: "affiliation " +& who +& " " +& file,
+                    image_pict(media(file), mark_w, h))
+      values(acc ++ [mark], y + h + 4.0)
+  marks
+
+// The band under the faces: transparent at its top, full strength by the faces,
+// drawn as strips whose alpha eases up, so there is no edge to see.
+def band_top = 528.0
+def band_full = 638.0
+def band_alpha = 0.86
+def names_band:
+  def strips = 22
+  def step = (band_full - band_top) / strips
+  def board = pc.blank(~width: slide_width, ~height: slide_height - band_top)
+  def fade:
+    for values(q :~ pc.Pict = board) (i in 0..strips):
+      def u = (i + 1) / strips
+      def a = band_alpha * u * u * (3.0 - 2.0 * u)
+      put(q, pc.rectangle(~width: slide_width, ~height: step + 1.0,
+                          ~fill: draw.Color(255, 255, 255, a), ~line: #false),
+          0.0, i * step)
+  put(fade, pc.rectangle(~width: slide_width, ~height: slide_height - band_full,
+                         ~fill: draw.Color(255, 255, 255, band_alpha), ~line: #false),
+      0.0, band_full - band_top)
+
+// The talk's own title, as the two lines it is written on.
+def talk_title_lines = ["Efficient Extraction from", "Effectful E-Graphs"]
+
+// The faces along the bottom of the title, left to right, spread evenly across the
+// slide now that the group's logo has gone from beside them, and up from where
+// Keynote had them so that the marks and the names under them have room. Each is
+// `[x, who, file, crop]`.
+def photo_y = 648.0
+def photo_pitch = 216.0
+// who is on the deck, the speaker first and then the order the names are written,
+// with the photo of each and how it is cropped. The summary slide lays the same
+// faces out its own way. The files came out of Keynote numbered, not named: the
+// speaker's, Yihong's and Zach's are matched against the group's own headshots,
+// Chandrakana's, Eli's and Haobin's were checked by eye, and the rest are by
+// elimination.
+def team:
+  [["Oliver Flatt", "image7.png", [0.0, 0.123, 0.0, 0.123]],
+   ["Anjali Pal", "image11.png", #false],
+   ["Yihong Zhang", "image3.png", #false],
+   ["Ryan Tjoa", "image6.png", #false],
+   ["Kirsten Graham", "image8.png", [0.0, 0.0, 0.0, 0.093]],
+   ["Chandrakana Nandi", "image4.png", [0.0, 0.02, 0.0, 0.02]],
+   ["Eli Rosenthal", "image12.png", #false],
+   ["Zachary Tatlock", "image5.png", [0.0, 0.052, 0.0, 0.198]],
+   ["Haobin Ni", "image9.png", #false]]
+// and everyone's name, as the two lines they are written on
+def author_lines:
+  ["Oliver Flatt, Anjali Pal, Yihong Zhang, Ryan Tjoa, Kirsten Graham, Alex Fischman,",
+   "Chandrakana Nandi, Eli Rosenthal, Zachary Tatlock, Haobin Ni"]
+def photo_row:
+  for List ([who, file, crop] in team, i in 0..):
+    [40.0 + i * photo_pitch, who, file, crop]
+def affiliation:
+  { "Oliver Flatt": [#'plse], "Anjali Pal": [#'plse], "Yihong Zhang": [#'plse],
+    "Ryan Tjoa": [#'plse], "Kirsten Graham": [#'plse], "Alex Fischman": [#'plse],
+    "Chandrakana Nandi": [#'plse, #'certora], "Eli Rosenthal": [#'google],
+    "Zachary Tatlock": [#'plse], "Haobin Ni": [#'plse] }
+// a mark `w` wide, at its logo's own proportions: `[file, height]`. One width for
+// all of them, since the wordmarks differ in how tall they are for their width, and
+// matched by height the wide one reads as the big one.
+def mark_w = 124.0
+fun affiliation_mark(place, w :: Real) :: List:
+  match place
+  | #'plse: ["image10.png", w * 144.0 / 600.0]
+  | #'google: ["google.png", w * 184.0 / 544.0]
+  | #'certora: ["certora.png", w * 174.0 / 600.0]
+
+// -------------------------------------------------------------------------------------
+// slide_2: Keynote's 10-stage build of Slide 2, as one animated pict.
+//
+// The generator gave each build stage its own slide; every object was a superset of
+// the stage before, so they collapse back into one. The eight logos are one press
+// now rather than eight: `write` staggers the pieces of a layer, so each logo fades
+// up and its label pops in while the next logo is already on its way.
+//
+// The labels were Keynote's text boxes, and are text now. Each sits where its box put
+// its ink -- `box_dx`, `box_dy` past the box's corner -- and Keynote's groups, which
+// put a logo and its label under one corner, are folded into the numbers.
+
+// The title, named once: the divider before this slide writes it as its outline
+// goes up, and reads it from here.
+def useful_title = "E-Graphs are Super Useful!"
+
+// The grid: ten slots in two rows of five, each a label over a box its logo is
+// fitted into. The logos carry very different proportions and margins, so each is
+// scaled to fit the one box and centred in it on its *ink*, and every label sits on
+// its row's common bottom edge -- so the rows read as rows whatever is in them.
+def use_cols = 5
+def slot_w = slide_width / use_cols
+def box_w = 330.0
+def box_h = 180.0
+def box_top = [290.0, 730.0]
+def label_bottom = [280.0, 720.0]
+def label_size = 40.0
+fun slot_left(c :: Int) :: Real: c * slot_w + (slot_w - box_w) / 2
+fun slot_mid(c :: Int) :: Real: c * slot_w + slot_w / 2
+// a logo at the proportions and crop Keynote gave it, scaled to fit the box
+fun fitted(file :: String, w :: Real, h :: Real, ~crop: crop = #false) :: pc.Pict:
+  def k = math.min(box_w / w, box_h / h)
+  as_pict(image_pict(media(file), w * k, h * k, ~crop: crop))
+fun ink_box(p :: pc.Pict) :: List: ink_bounds(p) || [0.0, 0.0, p.width, p.height]
+// the logo in box (r, c), centred on its ink
+fun in_box(p :: pc.Pict, r :: Int, c :: Int) :: List:
+  def [x0, y0, x1, y1] = ink_box(p)
+  [p, slot_left(c) + (box_w - (x1 - x0)) / 2 - x0, box_top[r] + (box_h - (y1 - y0)) / 2 - y0]
+// where a placed logo's ink is on the slide: `[x, y, w, h]`
+fun ink_at(piece :~ List) :: List:
+  def [p :: pc.Pict, x, y] = piece
+  def [x0, y0, x1, y1] = ink_box(p)
+  [x + x0, y + y0, x1 - x0, y1 - y0]
+// a label, one line or two, on its row's bottom edge, centred in its slot
+fun caption(lines :~ List, r :: Int, c :: Int) :: List:
+  def word = pc.stack(~sep: 0.0, ~horiz: #'center,
+                      & for List (s in lines): prose_text(s, ~size: label_size, ~arrive: #'pop))
+  [word, slot_mid(c) - word.width / 2, label_bottom[r] - word.height]
+// a note under a box, naming the tool
+fun under(s :: String, r :: Int, c :: Int) :: List:
+  def word = prose_text(s, ~size: label_size, ~arrive: #'pop)
+  [word, slot_mid(c) - word.width / 2, box_top[r] + box_h + 8.0]
+// the last slot's box, where "…and more!" goes: the summary slide puts what might
+// come next in it
+def more_box = [slot_left(4), box_top[1], box_w, box_h]
+// the logos, each in its slot
+def use_logos:
+  { #'float: in_box(fitted("image17.png", 558.478, 250.198), 0, 0),
+    #'numba: in_box(fitted("image13.png", 280.727, 280.727), 0, 1),
+    #'intel: in_box(fitted("image19.png", 371.484, 246.071), 0, 2),
+    #'luminal: in_box(fitted("image18.png", 264.568, 264.568), 0, 3),
+    #'certora: in_box(fitted("certora.png", 600.0, 174.0), 0, 4),
+    #'sql: in_box(fitted("image15.png", 276.435, 285.65), 1, 0),
+    #'cad: in_box(fitted("image14.png", 375.394, 295.819, ~crop: [0.0, 0.0, 0.1, 0.0]), 1, 1),
+    #'wasm: in_box(fitted("image16.png", 404.626, 232.136), 1, 2),
+    #'mlir: in_box(fitted("image20.png", 633.867, 253.547), 1, 3) }
+// A stage: its pieces on a transparent layer, each at its place on the slide.
+fun layer(pieces :: List) :: pc.Pict:
+  for values(p :~ pc.Pict = blank_slide) ([q, x, y] in pieces): put(p, q, x, y)
+
+fun slide_2():
+  // the picture before the first reveal
+  def base_canvas:
+    titled(useful_title)
+  // One layer for the whole grid, in reading order: `write` plays a layer's parts
+  // in the order they were put down, each starting part way through the one before
+  // it, so the logos come up one after another with their labels popping in behind
+  // them, the way a word's letters do.
+  def grid:
+    layer([caption(["Floating point"], 0, 0), use_logos[#'float],
+           caption(["Python Simulations"], 0, 1), use_logos[#'numba],
+           caption(["RTL Optimization"], 0, 2), use_logos[#'intel],
+           caption(["ML Kernels"], 0, 3), use_logos[#'luminal], under("Luminal", 0, 3),
+           caption(["Verification"], 0, 4), use_logos[#'certora],
+           caption(["SQL"], 1, 0), use_logos[#'sql],
+           caption(["CAD"], 1, 1), use_logos[#'cad],
+           caption(["WASM"], 1, 2), use_logos[#'wasm],
+           caption(["User DSL", "Optimizations"], 1, 3), use_logos[#'mlir]])
+  // ...and more! -- the beat after the grid, on a press of its own, in the last slot
+  def more:
+    def word = prose_text("…and more!", ~size: 48.0, ~arrive: #'pop)
+    layer([[word, slot_mid(4) - word.width / 2, box_top[1] + (box_h - word.height) / 2]])
+  staged(base_canvas, [grid, more])
+
+// -------------------------------------------------------------------------------------
+// slide_20: slide_2 again, marking which of those tools need effects.
+//
+// This *is* slide_2: it starts from slide_2's own settled frame rather than
+// repeating the grid. Editing slide_2 moves this slide with it. The two had been
+// written out separately and had drifted -- to different logo positions and
+// different logo scales -- which is exactly what deriving one from the other stops.
+fun slide_20():
+  // slide_2 as it stands once every application has appeared. It is a function
+  // now -- a slide is built when it is shown -- so it is called, once, rather
+  // than named twice.
+  def grid = slide_2()
+  def shown = grid.snapshot(grid.duration - 1, 1.0)
+
+  // Which of these need effectful e-graphs: a note under each such logo, naming the
+  // tool, the way the grid names Luminal.
+  def notes:
+    layer([under("(Herbie)", 0, 0),
+           under("(Cranelift)", 1, 2),
+           under("(Szalinski)", 1, 1)])
+
+  // the notes are part of the picture from the moment the slide arrives; the
+  // bubble is the one thing revealed on a click
+  def base:
+    pc.overlay(~horiz: #'left, ~vert: #'top, shown, notes)
+  def stage_1:
+    // The body goes in the band between the two rows, left of centre so that it is
+    // clear of the note under the ML Kernels logo, and sitting between the rows it
+    // points into, so that two spikes leave upwards and two downwards rather than
+    // four of them crossing the picture from one side.
+    def slot = pc.blank(~width: 1.0, ~height: 1.0)
+    // Each marker is one logo's ink, which is what a spike should land on. The
+    // Cranelift target is the lower part of its logo: the body sits close over that
+    // logo's top, and a spike aimed at the near edge of the whole would have no
+    // length, which shows as a notch in the outline.
+    // The Cranelift target is the left of that lower part as well: the label over
+    // the logo sits in the middle of it, and a spike aimed down the middle runs
+    // through the word.
+    fun marker_of(key, ~lower: lower :: Boolean = #false) :: List:
+      def [x, y, w, h] = ink_at(use_logos[key])
+      if lower
+      | [pc.blank(~width: w * 0.3, ~height: h * 0.6), x, y + h * 0.4]
+      | [pc.blank(~width: w, ~height: h), x, y]
+    def m_numba = marker_of(#'numba)
+    def m_luminal = marker_of(#'luminal)
+    def m_cranelift = marker_of(#'wasm, ~lower: #true)
+    def m_mlir = marker_of(#'mlir)
+    def placed:
+      layer([[slot, 700.0, box_top[0] + box_h + 22.0], m_numba, m_luminal, m_cranelift, m_mlir])
+    multi_callout(~on: placed, ~place: slot,
+                  ~at: [m_numba[0], m_luminal[0], m_cranelift[0], m_mlir[0]],
+                  ~color: talk_red, ~padding: 14.0,
+                  // short and broad: they point at the tools rather than reach into them
+                  ~base: 24.0, ~reach: 0.8,
+                  // two lines, the face as tall as the two of them
+                  robot_says(#'teeth,
+                             pc.stack(~sep: 2.0, ~horiz: #'center,
+                                      prose_text("limited to pure", ~size: 44.0, ~bold: #true),
+                                      prose_text("optimizations!", ~size: 44.0, ~bold: #true)),
+                             ~sep: 12.0, ~scale: 0.9))
+
+  staged(base, [stage_1])
+
+
+// The talk ends on the summary, which brings the faces and the question back
+// itself -- see `summary.rhm`.
