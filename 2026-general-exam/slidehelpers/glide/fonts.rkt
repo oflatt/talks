@@ -12,7 +12,8 @@
 ;; families it needs, in which case it refuses to run on substitutes rather
 ;; than draw a deck nobody would recognise.
 (require racket/list racket/string racket/class racket/draw racket/file
-         racket/path racket/promise racket/system racket/port ffi/unsafe)
+         racket/path racket/promise racket/system racket/port ffi/unsafe
+         setup/dirs racket/runtime-path (for-syntax racket/base))
 
 (provide register-font-file! register-fonts! font-resolves? check-fonts!
          font-file-for family-substituted? resolved-family)
@@ -22,16 +23,36 @@
 ;; Adding a font to the process rather than to the machine: the file is used for
 ;; drawing from here on, and nothing outside this process sees it.
 ;;
-;; fontconfig is how that is done wherever pango is drawing through it, which is
-;; every platform we can test. `FcConfigAppFontAddFile` against the current
-;; configuration (#f) is the whole of it. Where there is no fontconfig this
-;; says so by answering #f, and the caller's own check is what then reports the
-;; missing font -- silently drawing with a substitute is the one thing this
-;; module exists to prevent.
+;; fontconfig is how that is done. `FcConfigAppFontAddFile` against the current
+;; configuration (#f) is the whole of it -- provided two things hold, and on
+;; Windows neither holds by itself:
+;;
+;;  * It has to be *racket/draw's* fontconfig. A font added to some other copy
+;;    of the library is added to nothing. On Windows the generic name finds
+;;    whatever `libfontconfig-1.dll` is first on PATH (QEMU's, on the machine
+;;    this was found on), while Racket's own is `fontconfig-1.dll` in its lib
+;;    folder -- so there it is looked for in Racket's library folders only.
+;;
+;;  * Pango has to be drawing through fontconfig. On Linux it always is. On
+;;    Windows Racket's pango is built with two backends, the native one and
+;;    fontconfig, and uses the native one unless `PANGOCAIRO_BACKEND=fc` -- so
+;;    `use-fontconfig-backend!` sets that before the first font is asked for.
+;;
+;; Where there is no fontconfig this says so by answering #f, and the caller's
+;; own check is what then reports the missing font -- silently drawing with a
+;; substitute is the one thing this module exists to prevent.
+(define windows? (eq? 'windows (system-type)))
+
 (define fontconfig
   (delay/sync
    (with-handlers ([exn:fail? (lambda (_) #f)])
-     (ffi-lib "libfontconfig" '("1" "")))))
+     (cond
+       [windows?
+        (for*/or ([dir (in-list (get-lib-search-dirs))]
+                  [name (in-list '("fontconfig-1.dll" "libfontconfig-1.dll"))])
+          (define p (build-path dir name))
+          (and (file-exists? p) (ffi-lib p)))]
+       [else (ffi-lib "libfontconfig" '("1" ""))]))))
 
 (define add-file
   (delay/sync
@@ -40,11 +61,102 @@
           (get-ffi-obj "FcConfigAppFontAddFile" lib (_fun _pointer _string -> _bool)
                        (lambda () #f))))))
 
+;; Pango reads `PANGOCAIRO_BACKEND` each time it makes a font map, with the C
+;; runtime's `getenv` -- which Racket's `putenv` does not reach on Windows, so
+;; the variable is set in that runtime directly. It has to happen before the
+;; first text is measured or drawn: racket/draw keeps the font maps it has made.
+;; A value that is already set is somebody's choice, and is left alone.
+;;
+;; "Before the first text" is earlier than `register-fonts!`: slideshow measures
+;; text as it is loaded, and a deck imports it long before it registers a font.
+;; So the switch is made when *this module* is loaded, at the bottom of this
+;; section. That is early enough for the same reason `skip.rhm` is: the runtime
+;; is the first thing a deck imports, and it does not import slideshow.
+;;
+;; The whole deck is then drawn through fontconfig and FreeType, installed
+;; fonts included, so that the faces a deck carries and the ones a machine has
+;; are found the same way.
+;; Setting a variable where the C libraries will read it. #t if it was set.
+(define (c-putenv! name value)
+  (define set?
+    (for/or ([crt (in-list '("ucrtbase" "msvcrt"))])
+      (with-handlers ([exn:fail? (lambda (_) #f)])
+        (define _putenv (get-ffi-obj "_putenv" (ffi-lib crt) (_fun _string -> _int)))
+        (zero? (_putenv (string-append name "=" value))))))
+  (when set? (putenv name value))
+  set?)
+
+;; Racket's fontconfig comes with no configuration file, and says
+;; "Fontconfig error: Cannot load default config file" on every run. The one
+;; beside this module names the font folders and cache it would use anyway.
+(define-runtime-path fonts.conf "fonts.conf")
+
+(define fontconfig-backend
+  (delay/sync
+   (cond
+     [(not windows?) #t]
+     [(getenv "PANGOCAIRO_BACKEND") #t]
+     [else
+      (unless (or (getenv "FONTCONFIG_FILE") (not (file-exists? fonts.conf)))
+        (c-putenv! "FONTCONFIG_FILE" (path->string fonts.conf)))
+      (c-putenv! "PANGOCAIRO_BACKEND" "fc")])))
+
+(define (use-fontconfig-backend!) (force fontconfig-backend))
+
+;; only where there is a fontconfig of Racket's own to draw through
+(when (and windows? (force fontconfig))
+  (void (use-fontconfig-backend!)))
+
+;; On the Mac pango draws through Core Text, not fontconfig, so a font added to
+;; fontconfig is added to nothing. Core Text takes a file for this process alone
+;; with `CTFontManagerRegisterFontsForURL` at process scope, and a pango font
+;; map finds what is registered when it is made -- so, as on Windows, this has
+;; to happen before slideshow is loaded, which registering at the bottom of
+;; this section sees to. (This is what `add-font-file!` in racket/draw will do,
+;; once there is one; it passed on a Mac in CI there, but this copy has not
+;; been run on one.)
+(define mac? (eq? 'macosx (system-type)))
+
+(define core-text-register
+  (delay/sync
+   (with-handlers ([exn:fail? (lambda (_) #f)])
+     (define cf (ffi-lib "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"))
+     (define ct (ffi-lib "/System/Library/Frameworks/CoreText.framework/CoreText"))
+     (define CFURLCreateFromFileSystemRepresentation
+       (get-ffi-obj "CFURLCreateFromFileSystemRepresentation" cf
+                    (_fun _pointer _bytes _long _bool -> _pointer)))
+     (define CFRelease (get-ffi-obj "CFRelease" cf (_fun _pointer -> _void)))
+     (define CFArrayGetCount (get-ffi-obj "CFArrayGetCount" cf (_fun _pointer -> _long)))
+     (define CTFontManagerCreateFontDescriptorsFromURL
+       (get-ffi-obj "CTFontManagerCreateFontDescriptorsFromURL" ct (_fun _pointer -> _pointer)))
+     (define CTFontManagerRegisterFontsForURL
+       (get-ffi-obj "CTFontManagerRegisterFontsForURL" ct (_fun _pointer _int _pointer -> _bool)))
+     (define process-scope 1)
+     (lambda (path)
+       (define bstr (path->bytes path))
+       (define url (CFURLCreateFromFileSystemRepresentation #f bstr (bytes-length bstr) #f))
+       (and url
+            ;; Registering answers false for a file that is registered already,
+            ;; so whether this is a font is asked separately.
+            (let* ([descs (CTFontManagerCreateFontDescriptorsFromURL url)]
+                   [font? (and descs (positive? (CFArrayGetCount descs)))])
+              (when descs (CFRelease descs))
+              (when font? (void (CTFontManagerRegisterFontsForURL url process-scope #f)))
+              (CFRelease url)
+              font?))))))
+
 ;; #t when the file was added, #f when it could not be.
 (define (register-font-file! path)
-  (define f (force add-file))
-  (and f (file-exists? path)
-       (f #f (path->string (path->complete-path path)))))
+  (cond
+    [(not (file-exists? path)) #f]
+    [mac?
+     (define f (force core-text-register))
+     (and f (f (path->complete-path path)))]
+    [else
+     (define f (force add-file))
+     (and f
+          (use-fontconfig-backend!)
+          (f #f (path->string (path->complete-path path))))]))
 
 ;; Every font file in `dir`, if there is one. Answers the number registered,
 ;; or #f where fonts cannot be registered at all.
@@ -60,12 +172,22 @@
                p
                (build-path (or (current-load-relative-directory) (current-directory)) p)))))
   (cond
-    [(not (force add-file)) #f]
+    [(not (if mac? (force core-text-register) (force add-file))) #f]
     [(not (and dir (directory-exists? dir))) 0]
     [else
      (for/sum ([f (in-list (directory-list dir #:build? #t))]
                #:when (regexp-match? #rx"(?i:[.](ttf|otf|ttc|otc|pfb))$" (path->string f)))
        (if (register-font-file! f) 1 0))]))
+
+;; The fonts the slide helpers carry, in `fonts` beside this folder, are
+;; registered here and now, as this module is loaded, as well as when a deck
+;; asks. On Windows and the Mac it is the only time that works: a font map sees the fonts
+;; that had been added when it was made, slideshow makes the first one as it is
+;; loaded, and a deck's own `register_fonts` runs after that. (So a deck that
+;; carries fonts in some other folder has to register them before it imports
+;; slideshow, or have them installed.) Registering a file twice does no harm.
+(define-runtime-path bundled-fonts "../fonts")
+(void (register-fonts! bundled-fonts))
 
 ;; ------------------------------------------------------------------ resolving
 

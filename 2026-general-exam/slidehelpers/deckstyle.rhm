@@ -68,18 +68,19 @@ def slide_height = 1080.0
 // face is the difference between choosing one and being handed one.
 // `fonts` is a folder beside this file. Anything in it is loaded before a
 // single glyph is measured, so a deck can carry the faces it is set in rather
-// than hope for them. (It works wherever pango draws through fontconfig, which
-// is the Mac and Linux; Windows only sees fonts that are installed, so there
-// the files in `fonts` are what to install.)
+// than hope for them. (On Windows the same folder is also registered earlier,
+// when `glide/fonts.rkt` is loaded, because by this line slideshow has already
+// fixed which fonts exist; see there. Either way nothing needs installing.)
 runtime_path.def fonts_dir: "fonts"
 register_fonts(fonts_dir)
 //
-// A face with a stand-in is asked for by whichever name this machine has:
-// Helvetica Neue is Apple's, and where it is not installed the deck is set in
-// Nimbus Sans, the Helvetica clone with Helvetica's metrics. fontconfig aliases
-// one name to the other on Linux; `resolved_font` is the same decision made
-// here, so that it holds where there is no fontconfig to make it.
-def prose_font = resolved_font("Helvetica Neue", "Nimbus Sans")
+// The prose is set in Nimbus Sans on every machine: a free Helvetica clone with
+// Helvetica's metrics, carried in `fonts`, so the deck looks the same on a Mac
+// as anywhere else. (It used to ask for Helvetica Neue first, which only a Mac
+// has.) A face that does have a stand-in is asked for by whichever name this
+// machine has; `resolved_font` makes that choice here, so that it holds where
+// there is no fontconfig to alias one name to the other.
+def prose_font = "Nimbus Sans"
 def code_font = "PT Mono"
 def math_font = resolved_font("Times New Roman", "Tinos")
 
@@ -98,12 +99,12 @@ current_default_font(code_font)
 // with different metrics is exactly what goes wrong here: line spacing in this
 // runtime is a percentage of the *font size*, so the leading does not move when
 // the face does -- only the substitute's ink height does. With Noto Sans
-// standing in for Helvetica Neue, the 116pt title's two lines overlapped by
+// standing in for the sans, the 116pt title's two lines overlapped by
 // 5.6pt and ran together.
 //
 // So name every family the deck asks for and refuse to run on the wrong one. A
-// family may declare a stand-in, for the case where it cannot be installed at
-// all (Helvetica Neue is Apple's); the stand-in has to be installed, and the
+// family may declare a stand-in, for the case where it cannot be installed
+// everywhere (Times New Roman is Microsoft's); the stand-in has to be installed, and the
 // name has to actually resolve to it, which is checked by measuring -- a font
 // reports the face that was asked for, not the one that was drawn.
 //
@@ -115,7 +116,7 @@ current_default_font(code_font)
 // checked.
 check_fonts(
   [code_font],
-  [prose_font, "Nimbus Sans"],                // Helvetica clone, Helvetica metrics
+  [prose_font],                               // Nimbus Sans, in `fonts`
   [math_font, "Tinos"]                        // metric-compatible with Times
 )
 
@@ -202,7 +203,7 @@ fun bubble_at(node, ~spot: spot :~ List, ~body: body :~ List,
 // A word for a bubble that has to fit somewhere narrow.
 fun small_prose(s :: String) :: pc.Pict: prose_text(s, ~size: 32.0, ~bold: #true)
 
-// A sentence for a bubble, in the deck's Helvetica Neue: each item is a string
+// A sentence for a bubble, in the deck's Nimbus Sans: each item is a string
 // and how it is set, `#'plain`, `#'bold`, `#'bold_italic` -- for the one word in a
 // bubble that names a thing rather than says it -- or `#'sub`.
 def prose_face = draw.Font(~in_pixels: #true, ~name: prose_font, ~size: 40.0)

@@ -14,7 +14,6 @@
 # The deck depends on nothing outside this folder but a Rhombus snapshot with
 # slideshow: its reusable code, drawing runtime and fonts live in `slidehelpers/`.
 RACKET ?= racket
-RACO ?= raco
 FRAMES ?= frames
 SOURCES := $(wildcard *.rhm) $(wildcard slidehelpers/*.rhm) $(wildcard slidehelpers/glide/*.rhm) $(wildcard slidehelpers/glide/*.rkt) $(wildcard slidehelpers/fonts/*) $(wildcard media/*)
 
@@ -26,7 +25,7 @@ all: talk.pdf
 # screen's size rather than on paper. The page in the corner carries the same
 # number the live show does, which is the one to find after a crash.
 talk.pdf: $(SOURCES)
-	$(RACO) slideshow --widescreen --pdf -c -e -o $@ talk.rhm
+	$(RACKET) talk.rhm --widescreen --pdf -c -e -o $@
 
 show:
 	$(RACKET) talk.rhm $(if $(SKIP),--skip $(SKIP))

@@ -12,11 +12,14 @@ and of the eggcc talk's slides, which the first section and the backup reuse.
   https://users.cs.utah.edu/plt/rhombus-snapshots/ (the deck was last run on
   the 2026-10-12 snapshot, Racket v9.3.0.10 / Rhombus v1.1.0.2). Put the
   install's `bin` on `PATH`.
-- `raco pkg install --auto slideshow-exe`, for `raco slideshow`.
-- Fonts: PT Mono, Helvetica Neue (or Nimbus Sans) and Times New Roman (or Tinos).
-  PT Mono and Nimbus Sans are in `slidehelpers/fonts/`. The program notation
-  takes its `⊤ ⇒ ∧` from Nimbus Sans, so that one is needed even where Helvetica
-  Neue is installed; on Mac and Linux it loads from the folder.
+- Fonts: PT Mono, Nimbus Sans and Times New Roman (or Tinos). PT Mono and
+  Nimbus Sans are in `slidehelpers/fonts/` and load from there on every
+  platform; nothing needs installing. On Windows and the Mac that only works
+  when the deck is run as a module (`racket talk.rhm`, `rhombus talk.rhm`,
+  `make`) -- under `raco slideshow talk.rhm` slideshow loads first and only
+  installed fonts are seen. The Mac path has not been run on a Mac yet; if
+  the deck refuses to start there, install the four Nimbus Sans files with
+  Font Book. (All of this is a stand-in for `add-font-file!` in racket/draw.)
 
 | Command | Does |
 |---|---|

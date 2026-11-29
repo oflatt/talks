@@ -34,8 +34,8 @@ module main:
 
 Run it with `racket talk.rhm`. The external requirements are the Rhombus
 distribution (tested with the 2026-10-12 snapshot, Racket 9.3.0.10 / Rhombus
-1.1.0.2) and Times New Roman or Tinos for the math face. `slideshow-exe` is needed
-for PDF export with `raco slideshow`.
+1.1.0.2) and Times New Roman or Tinos for the math face. PDF export is
+`racket talk.rhm --pdf -o talk.pdf`; no extra package is needed.
 
 PT Mono and Nimbus Sans are in `fonts/`. The preset locates them relative to
 its own module, even when the talk is launched from another directory. On

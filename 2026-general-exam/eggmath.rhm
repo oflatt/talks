@@ -31,8 +31,8 @@ def egg_size = 46.0
 
 def keywords = ["run", "saturate", "union", "check", "prove", "subsume", "min", "extract"]
 // The symbols the notation face does not have. Nimbus Sans does, and it is one of
-// the fonts the deck carries, so it is named outright rather than through
-// `prose_font`, which is Helvetica Neue where that is installed.
+// the fonts the deck carries. It is also what `prose_font` is, but it is named
+// outright here because it is wanted for its glyphs, whatever the prose is set in.
 def symbol_font = "Nimbus Sans"
 def sans_symbols = "⊤⇒∧≠↦"
 

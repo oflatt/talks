@@ -238,7 +238,7 @@ content in a new `theme.rhm` as needed. Eggcc's `palette.rhm`, `theme.rhm`,
 
 The drawing runtime is in `slidehelpers/glide/`: what was the `glide-pptx`
 package, cut down to the modules this deck imports. The external requirements
-are a Rhombus snapshot, `slideshow-exe` for PDF export, and the fonts listed in
+are a Rhombus snapshot and the fonts listed in
 [README.md](README.md). Bundled fonts are resolved relative to
 `slidehelpers/deckstyle.rhm`, independently of the working directory.
 
