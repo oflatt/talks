@@ -19,6 +19,8 @@ import:
   "slidehelpers/write.rhm".written_shape
   "slidehelpers/write.rhm".written_stroke
   "slidehelpers/write.rhm".faded
+  "slidehelpers/write.rhm".smooth
+  "slidehelpers/write.rhm".clamp01
   pict as pc
   draw
 
@@ -31,12 +33,13 @@ export:
 
 // ------------------------------------------------------------------ the stages
 // The five stages sit higher than on the eggcc slide: there is no title over them,
-// and the two proof stages need the room underneath.
+// and the two proof stages need the room underneath. Not so high that the bubble
+// over the rules stage stands level with the section's header, which it did.
 def card_w = 320.0
 def card_h = 160.0
 def rules_h = 340.0
 def card_gap = 50.0
-def row_y = 400.0
+def row_y = 424.0
 def proof_y = 770.0
 def slot_x:
   def left = (slide_width - (5 * card_w + 4 * card_gap)) / 2
@@ -106,11 +109,11 @@ def checked:
 fun scene(page :: pc.Pict) :: Map:
   def rules_more:
     { #'rules_more:
-        bubble_on(page, c_rules, ~body: [680.0, 44.0],
+        bubble_on(page, c_rules, ~body: [680.0, 68.0],
                   prose_stack([[["+ expressive rules using", #'bold]],
                                [["analysis and multipatterns", #'bold]]])) }
   def binders:
-    { #'binders: bubble_on(page, c_program, ~body: [470.0, 560.0],
+    { #'binders: bubble_on(page, c_program, ~body: [470.0, 584.0],
                            prose([["+ binders", #'bold]])) }
   { #'rules_more: rules_more, #'binders: binders }
 
@@ -166,12 +169,28 @@ fun slide_pipeline_checker():
   def page = page_canvas()
   def full = pipeline_full(page)
   def question = prose([["Who checks the checker?", #'bold]])
-  def answered = pc.beside(~sep: 26.0, ~vert: #'center, question, lean_mark)
+  def gap = 26.0
   def body = [1060.0, 916.0]
-  def asked = { #'who: bubble_on(page, c_checker, ~body: body, question, ~color: talk_red) }
-  def lean = { #'who: bubble_on(page, c_checker, ~body: body, answered, ~color: talk_red) }
-  magic_slide(page,
-              [full,
-               Frame(~picts: full.picts ++ asked, ~edges: full.edges),
-               Frame(~picts: full.picts ++ lean, ~edges: full.edges)],
-              ~wire: steps_wire)
+  // The bubble with room beside the question for Lean's mark: `open` of the way to
+  // all of that room, and the mark `up` of the way to being there. From the first
+  // the question has the height the mark will give the bubble, so nothing in the
+  // bubble moves when the mark comes: it gets wider to the right, and that is all.
+  // As two bubbles, one with the mark and one without, the press between them faded
+  // a short bubble into a tall one beside it, and the question was there twice.
+  fun asking(open :: Real, up :: Real) :: Map:
+    def content:
+      if up <= 0.0
+      | pc.beside(~vert: #'center, question,
+                  pc.blank(~width: open * (gap + lean_mark.width), ~height: lean_mark.height))
+      | pc.beside(~vert: #'center, question, pc.blank(~width: gap, ~height: 1.0),
+                  (if up >= 1.0 | lean_mark | lean_mark.alpha(up)))
+    { #'who: bubble_on(page, c_checker, ~body: body, content, ~color: talk_red) }
+  fun asked(open :: Real, up :: Real) :: Frame:
+    Frame(~picts: full.picts ++ asking(open, up), ~edges: full.edges)
+  // the bubble widens, and then the mark comes up in the room it has made
+  def answering:
+    pc.animate(~extent: 1.0, ~bend: fun (x): x,
+               fun (t):
+                 magic_still(page, asked(smooth(clamp01(t / 0.5)), smooth(clamp01((t - 0.5) / 0.5))),
+                             ~wire: steps_wire))
+  pc.switch(magic_slide(page, [full, asked(0.0, 0.0)], ~wire: steps_wire), answering)

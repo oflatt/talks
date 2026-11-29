@@ -26,22 +26,29 @@ export:
 // ------------------------------------------------------------------ the program
 def prog_px = 36.0
 def prog_x = 60.0
-// The two rules stand level with the gap between the two theorems, so that the
-// arrows from them fan out, one up and one down.
-def prog_y = [170.0, 240.0, 310.0, 380.0]
-def prog_indent = 44.0
+// The program as it was introduced, smaller: seven lines, a rule being two. The two
+// rules stand level with the gap between the two theorems, so that the arrows from
+// them fan out, one up and one down.
+def prog_y = [130.0, 208.0, 267.0, 322.0, 400.0, 455.0, 518.0]
+def prog_indent = 47.0
+def then_indent = 47.0
 fun eg(s :: String, ~color: color = "black") :: pc.Pict: egg(s, ~size: prog_px, ~color: color)
 def p_insert = eg("run {⊤ ⇒ Mul(Div(Mul(\"a\", 2), 2), 2)};")
 def p_open = eg("saturate(run {")
-def p_rule1 = eg("t = Mul(x, 2) ⇒ union(t, Shl(x, 1));", ~color: rule1_color)
-def p_rule2 = eg("t = Div(Shl(x, 1), 2) ⇒ union(t, x)", ~color: rule2_color)
-def p_close = eg(" })")
+def p_rule1 = eg("Mul(x, 2)", ~color: rule1_color)
+def p_rule1_then = eg("⇒ union(Mul(x, 2), Shl(x, 1));", ~color: rule1_color)
+def p_rule2 = eg("Div(Shl(x, 1), 2)", ~color: rule2_color)
+def p_rule2_then = eg("⇒ union(Div(Shl(x, 1), 2), x)", ~color: rule2_color)
+def p_close = eg("})")
+def then_x = prog_x + prog_indent + then_indent
 def program :~ Map:
   { #'p_insert: [p_insert, prog_x, prog_y[0]],
     #'p_open: [p_open, prog_x, prog_y[1]],
     #'p_rule1: [p_rule1, prog_x + prog_indent, prog_y[2]],
-    #'p_rule2: [p_rule2, prog_x + prog_indent, prog_y[3]],
-    #'p_close: [p_close, prog_x + prog_indent + p_rule2.width, prog_y[3]] }
+    #'p_rule1_then: [p_rule1_then, then_x, prog_y[3]],
+    #'p_rule2: [p_rule2, prog_x + prog_indent, prog_y[4]],
+    #'p_rule2_then: [p_rule2_then, then_x, prog_y[5]],
+    #'p_close: [p_close, prog_x, prog_y[6]] }
 
 // ------------------------------------------------------------------ the Lean
 def lean_px = 34.0
@@ -71,7 +78,7 @@ def call_egglog:
               "  let (q, proof) := egglog p schedule"])
 def call_checker = lean_block(["  if check p q proof then q else p"])
 
-def thm_1_y = 190.0
+def thm_1_y = 220.0
 def thm_2_y = thm_1_y + 3 * lean_leading + 34.0
 def call_y = thm_2_y + 3 * lean_leading + 50.0
 def check_y = call_y + 2 * lean_leading
@@ -84,9 +91,9 @@ def wanted:
            code_text("    optimize p ≈ p", ~size: lean_px))
 
 // Where an arrow leaves a rule and where it lands on the rule's theorem: a speck
-// just past the end of the rule's line -- the second rule's line ends in the
-// schedule's closing brackets, which an arrow from the rule itself ran through --
-// and one just left of the theorem's middle line. A speck draws nothing.
+// just past the end of the rule's second line, which is the line that says what
+// the rule does, and one just left of the theorem's middle line. A speck draws
+// nothing.
 def speck_size = 8.0
 fun speck() :: pc.Pict: pc.blank(~width: speck_size, ~height: speck_size)
 fun leaves(line_end :: Real, line_y :: Real, line :: pc.Pict) :: List:
@@ -94,12 +101,10 @@ fun leaves(line_end :: Real, line_y :: Real, line :: pc.Pict) :: List:
 fun lands(block_y :: Real) :: List:
   [speck(), lean_x - 22.0 - speck_size,
    block_y + lean_leading + lean_line("x").height / 2 - speck_size / 2]
-def rule1_end = prog_x + prog_indent + p_rule1.width
-def rule2_end = prog_x + prog_indent + p_rule2.width + p_close.width
 def ends_1 :~ Map:
-  { #'from_1: leaves(rule1_end, prog_y[2], p_rule1), #'to_1: lands(thm_1_y) }
+  { #'from_1: leaves(then_x + p_rule1_then.width, prog_y[3], p_rule1_then), #'to_1: lands(thm_1_y) }
 def ends_2 :~ Map:
-  { #'from_2: leaves(rule2_end, prog_y[3], p_rule2), #'to_2: lands(thm_2_y) }
+  { #'from_2: leaves(then_x + p_rule2_then.width, prog_y[5], p_rule2_then), #'to_2: lands(thm_2_y) }
 
 fun lean_wire(layer :: pc.Pict, es :~ List, at :~ Map) :: pc.Pict:
   for values(q :~ pc.Pict = layer) (edge :~ List in es):

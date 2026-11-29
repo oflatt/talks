@@ -70,11 +70,21 @@ fun tokens_of(s :: String) :: List:
         go(j, acc ++ [[#'num, piece(s, i, j)]])
     | ~else: go(i + 1, acc ++ [[#'sym, piece(s, i, i + 1)]])
 
+// The code face, at the whole number of points at or under the size asked for.
+// Sizes here are pixels, and text is measured at a whole number of points, the
+// nearest: three quarters as many as pixels. It is drawn at the size asked for. For
+// most text the two are near enough. For a word in the code face they are not when
+// the nearest point is the one above: every letter is then measured wider than it is
+// drawn, each word ends short of its box, and what follows it stands off -- a pixel
+// or two after `Mul`, and seven after `ProofTrace`, which reads as a space before its
+// bracket. Asked for at the point below, it is measured at the size it is drawn at.
+fun code_size(size :: Real) :: Real: math.floor(size * 0.9 * 0.75) / 0.75
+
 fun face_for(kind, text :: String, size :: Real) :: draw.Font:
   match kind
   | #'kw: draw.Font(~in_pixels: #true, ~name: prose_font, ~size: size * 0.93)
-  | #'ctor: draw.Font(~in_pixels: #true, ~name: code_font, ~size: size * 0.9)
-  | #'str: draw.Font(~in_pixels: #true, ~name: code_font, ~size: size * 0.9)
+  | #'ctor: draw.Font(~in_pixels: #true, ~name: code_font, ~size: code_size(size))
+  | #'str: draw.Font(~in_pixels: #true, ~name: code_font, ~size: code_size(size))
   | #'var: draw.Font(~in_pixels: #true, ~name: math_font, ~size: size, ~style: #'italic)
   | #'num: draw.Font(~in_pixels: #true, ~name: math_font, ~size: size)
   | ~else:

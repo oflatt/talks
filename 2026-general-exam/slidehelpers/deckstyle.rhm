@@ -47,6 +47,8 @@ export:
   show_titles
   untitled
   lifted
+  cut_to_page
+  pages_cut
   drawn_in
 
 def slide_width = 1920.0
@@ -266,11 +268,23 @@ fun untitled(mk):
 
 // A finished slide moved up by `dy` on a fresh page, keeping the slide's bounds.
 // Animated slides stay animated: every frame is drawn through the same shift.
+//
+// What goes up past the top is cut off, and has to be: the slide's own white page
+// goes up with it, and left standing above the page it would cover the foot of the
+// slide before as that one leaves. But a cut hides ink as readily as it hides white
+// page, and ink cut off is a thing on the slide missing its top. `make check` asks
+// for the slide uncut, with `cut_to_page` off, and looks at what the cut takes;
+// `pages_cut` is how it knows a slide was cut at all.
+Parameter.def cut_to_page :: Boolean: #true
+def _pages_cut = Array(0)
+fun pages_cut() :: Int: _pages_cut[0]
 fun lifted(p, dy :: Real) :: pc.Pict:
   def page = page_canvas()
-  pc.overlay(~horiz: #'left, ~vert: #'top, ~dy: -dy, page, as_pict(p))
-    .refocus(page)
-    .clip()
+  def moved:
+    pc.overlay(~horiz: #'left, ~vert: #'top, ~dy: -dy, page, as_pict(p))
+      .refocus(page)
+  _pages_cut[0] := _pages_cut[0] + 1
+  if cut_to_page() | moved.clip() | moved
 
 // A slide that draws its first thing as it arrives. A slide with a title opens on
 // its title; one without opens on an empty page, and the press that turns to it

@@ -33,7 +33,19 @@ Things the show (glide `staged.rhm`) does for you, so do not code around them:
   ink *once* -- a copy laid over it, or a mark, is a difference and costs the cut.
 - **Pans** otherwise: `set_transitions(#'down)` in `talk.rhm`; a slide asks for its
   own with `p.epoch_set_metadata(0, p.epoch_metadata(0) ++ { #'transition: #'right })`
-  (`#'left`, `#'up`, `#'down`, `#'none`).
+  (`#'left`, `#'up`, `#'down`, `#'none`). A page travels the whole page to be gone:
+  the client area slideshow assembles a slide in, and the margin round it, which a
+  slide shown by `show_slides` draws into too (`pan_transition` in `staged.rhm`).
+  Moved by the client's size alone, the page coming on hides the foot of the one
+  leaving from the pan's first frame, which shows on a page with ink at its foot.
+- **A slide is the size of the page, exactly, and nothing is drawn past it.** A
+  pict `put` partly off the page grows the slide's bounding box, and a bigger slide
+  is centred a little off the others. Keep the canvas's box with `.refocus(canvas)`
+  (`title_page` in `exam_title.rhm`, whose logo hangs over the edge). Ink past the
+  edge is cut by the screen, and a pan carries what is left of it over the page
+  beside. Neither is left to the eye: `make check` fails on both, in any frame
+  (section 10), and the show says so on stderr when it is handed a slide of another
+  size (`fit` in `slidehelpers/glide/show.rhm`).
 - `racket talk.rhm --skip 20` starts at slide 21 without building the twenty
   before; `make`, `make show SKIP=20`, `make frames`, `make check` (below).
 
@@ -277,8 +289,41 @@ directory, with no Eggcc content modules present.
   or running independent render batches. Filenames use zero-based indices.
 - `make test` checks helper defaults, outline font capture, long outlines, old
   coordinate compatibility, and the starter's rendered frames.
-- `make check` (`verify.rhm`) lists each slide's press durations and reports any
-  press whose end looks like its start.
+- `make check` (`verify.rhm`) lists each slide's press durations, then how the show
+  gets from each slide to the next, and **fails** (exit status 1) if anything is
+  wrong. It needs a display, as the deck itself does: `xvfb-run -a make check`
+  where there is none. It takes about a minute and a half. What it looks for:
+
+  | line | what is wrong |
+  | --- | --- |
+  | `DEAD PRESS` | a press that changes nothing: five frames of it, all alike |
+  | `EMPTY OPENING` | a slide that comes to rest on an empty page |
+  | `NOT THE PAGE` | a frame that is not 1920 x 1080, which the show would centre off its place |
+  | `OFF THE PAGE` | ink past the edge of the page in any frame, at rest or on its way |
+  | `CUT OFF` | ink a slide loses off its top to `lifted`, which cuts what it moves past the edge |
+  | `JUMP` | a press that starts on a different picture from the one before it ended on |
+  | `BAD PAN` | a pan in which the two pages are not whole and side by side all the way across |
+  | `SAME PICTURE` | a pan between two pictures that are the same, where a hand-over was meant |
+
+  Every press is looked at five times -- start, end, and three between -- on a
+  page drawn at a fifth of its size with 400 units of nothing round it; ink that
+  lands there is past the page. That sees anything more than about three units
+  over an edge. The turns are found by walking the deck as the show does, with
+  `rehearse` in `staged.rhm`: the same code that decides for the show whether a
+  slide is cut to or panned to, with `slide` swapped for something that keeps the
+  page instead of showing it. A pan is then drawn with the show's own `pan_frame`
+  at five places and held against the two pages drawn alone at those places.
+  `make frames` never draws a pan, so this is the only thing that does.
+
+  Each of these has been seen to fire. Carrying pages the client area's distance
+  instead of the screen's (the bug that cut the title's logo) is a `BAD PAN` on
+  every turn; a title page three units too tall is `NOT THE PAGE`; a square hung
+  three units off the foot of a page is `OFF THE PAGE`; lifting the update story
+  330 instead of 90 is `CUT OFF`; and with hand-overs switched off every divider is
+  a `SAME PICTURE`. `JUMP` found two things as soon as it existed: the flying
+  copies on the first example, which made their words bolder for the first frame
+  of a press, and two overlapping colours in the architecture figure changing
+  which was on top.
 - Build one slide in a script: `import: file("talk.rhm") open` gives `all_slides`
   and every `slide_*`; slideshow owns the command line, so pass choices through the
   environment, not arguments.
@@ -291,8 +336,10 @@ This copy of the helpers has a few things the eggcc deck's does not.
   parameter read when a slide is built; with it off, `title_text` is a ghost of
   itself, which keeps its place and draws nothing. `untitled(mk)` builds a slide
   that way and `lifted(p, dy)` moves a finished slide up into the room the title
-  left. `reused(mk, ~lift: dy)` in `talk.rhm` does both, for an eggcc slide shown
-  in this deck's own running order. A slide that swapped its title on a press of
+  left, cutting off what goes over the top -- the slide's own white page, and any
+  ink there with it, which `make check` builds the slide uncut to look for
+  (`cut_to_page`). `reused(mk, ~lift: dy)` in `talk.rhm` does both, for an eggcc
+  slide shown in this deck's own running order. A slide that swapped its title on a press of
   its own has to drop that press when titles are off (`slide_update_story`).
 - **A divider that writes the next slide's first picture.** `divider(k, ~opens: mk)`
   takes a function building that picture as a transparent layer the size of the
@@ -321,3 +368,55 @@ This copy of the helpers has a few things the eggcc deck's does not.
 - **One pict, one place.** An edge finds its endpoints by pict, so two frame keys
   must not share one (`Find.in: pict location is ambiguous`). Build a pict per key,
   once, at module level, so that a key also keeps its pict from press to press.
+- **Pieces of a program becoming a graph** (`intro_example.rhm`). `egg_segs` sets
+  a line in named pieces and `egg_seg_at` says where a piece stands, so a press can
+  send a copy of it somewhere. `fly_press(page, a, b, flights, ~merges:)` is the
+  press that inserts a term, drawn by hand the way the eggcc talk's first example
+  is: a copy of each piece leaves along its line, the node it becomes comes up
+  round it once the pieces have drawn apart, and the arrows are drawn as they
+  land. `~merges` is pieces that end up as a node already there -- the term's
+  three 2s are one node -- which fly to it and are gone on arrival. Bubbles are
+  drawn over the pieces in flight; `~leave` and `~land` bend a path round what is
+  in its way. `union_press` is the ordinary press with a copy of the rule's
+  `union` laid over it, going to where the dashed line is being drawn and fading
+  as it arrives. Both sample the two frames themselves, so check them with
+  `SNAPSHOT_FPS=10 SNAPSHOT_EPOCH_FROM=k SNAPSHOT_EPOCH_TO=k make frames`.
+- **A rule is two lines.** What it matches, and under it, indented, the `⇒` and
+  what it does, with the matched term written out again in its `union` rather
+  than named. `intro_example.rhm`, `lowering.rhm` and `lean.rhm` each set the
+  program at their own size; change the notation in all three.
+- **A piece of a line set on its own** -- a `⇒`, a closing `;` -- is only as tall
+  as its own face, and stands too high at the line's top. `drop_of(piece)` in
+  `lowering.rhm` is how far down it goes to stand on the line's baseline;
+  `egg_segs` answers the same thing for a line cut into named pieces.
+- **The code face is asked for in whole points** (`code_size` in `eggmath.rhm`).
+  Text is measured at the nearest whole point and drawn at the size asked for.
+  Where the nearest point is the one above, a word in the code face is drawn
+  narrower than its box and what follows stands off: `ProofTrace (` at 32 pixels.
+  That is at the size a 1080p screen shows the deck; drawn at half size, as
+  `make frames` draws it, letters are set on a coarser grid and some of the gap is
+  back, which is the renderer and not the slide.
+- **Things that overlap need a band each.** Two picts in one band have no order
+  between them: on the press that brings the second on it may be drawn under the
+  first, and at rest over it. The two colours in a box of the architecture figure
+  did that (`band_fill`, `band_fill_over`). `make check` reports it as a `JUMP`.
+- **A press that does two things does them in turn.** A press of the ordinary kind
+  moves, fades and writes everything at once, which is wrong when a thing arrives
+  where another is leaving. Give it a frame for half way and play two presses as
+  one: `in_turn(press(a, mid), press(mid, b))` in `architecture.rhm`, where the
+  slotted pass moves up before the congruence pass is written into the room it
+  left, and where the figure is let go of before the passes cross the page.
+- **Nodes that would cross go one after another.** `fold_press` in
+  `intro_example.rhm` gives each node a time to set off (`~sets_off`) and sends
+  the one that has to change sides round the outside (`~rounds`). Moved together
+  in straight lines, two nodes that swap places are one box half way.
+- **A thing that changes size is drawn once, at the size it has got to.** Two
+  frames that hold a large program and a small one cross-fade them, and every
+  line is there twice for the length of the press. `aside` in `eq_terms.rhm`
+  draws the one program scaled; `answering` in `pipeline.rhm` builds the one
+  bubble wider on every frame, and its words do not move. Either is an
+  `animate` whose first and last pictures are the two frames, which `make check`
+  holds it to (`JUMP`).
+- **A node whose name changes is two pieces**, its box and its name, each one
+  pict for the whole slide (`eq_nodes` in `eq_terms.rhm`). As one pict, a press
+  that renames it unwrites the whole node and writes it again.

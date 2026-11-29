@@ -3,8 +3,11 @@
 //
 //   run {⊤ ⇒ Mul(Div(Mul("a", 2), 2), 2)};
 //   saturate(run {
-//     t = Mul(x, 2) ⇒ union(t, Shl(x, 1));
-//     t = Div(Shl(x, 1), 2) ⇒ union(t, x) })
+//       Mul(x, 2)
+//           ⇒ union(Mul(x, 2), Shl(x, 1));
+//       Div(Shl(x, 1), 2)
+//           ⇒ union(Div(Shl(x, 1), 2), x)
+//   })
 //
 // The program is ((a * 2) / 2) * 2. Both rules hold over the natural numbers. The
 // first gives each multiplication a shifted twin. The second matches the division
@@ -12,10 +15,18 @@
 // makes the outer multiplication equal to the inner one, with no rule firing.
 // `shift-congruence.egg` in the egglog-encoding repository runs exactly this.
 //
-// The slide is one scene. The program is written a line at a time on the left, a
-// bubble naming each part; then it runs, and the graph on the right grows a press
-// at a time. Terms are nodes and a dashed line joins two equal terms: there are no
-// class regions. When the division becomes equal to `a`, the outer half of the
+// A rule is set the way the paper sets one: what it matches on a line, and under
+// that, indented, the `⇒` and what it does. The term a rule matches is written out
+// again inside its `union` rather than given a name.
+//
+// The slide is one scene. The program is written a part at a time on the left, a
+// bubble naming each part; then it runs, and the graph on the right grows. Running
+// the first line, the term's own characters fly out of it and each becomes the
+// node it stands for, the arrows between them drawn as they land. Running a rule,
+// the pieces its action builds fly out of the rule the same way, and then a copy of
+// its `union` goes over and turns into the dashed line between the two terms it
+// makes equal. Terms are nodes and a dashed line joins two equal terms: there are
+// no class regions. When the division becomes equal to `a`, the outer half of the
 // graph folds up beside the inner half, so the two multiplications end up side by
 // side with the dashed line between them.
 
@@ -27,6 +38,10 @@ import:
   "egraph.rhm" open
   "eggmath.rhm" open
   "slidehelpers/write.rhm".faded
+  "slidehelpers/write.rhm".manim_smooth
+  "slidehelpers/write.rhm".smooth
+  "slidehelpers/write.rhm".clamp01
+  "slidehelpers/write.rhm".lerp
   pict as pc
   draw
 
@@ -36,13 +51,14 @@ export:
   rule2_color
   congruence_color
   intro_program
+  intro_origin
   intro_graph
   intro_wire
   term_node
   leaf_node
   centred
 
-// The colours of the two rules, and of an equality no rule made. A rule's line of
+// The colours of the two rules, and of an equality no rule made. A rule's lines of
 // the program, the nodes it adds and the dashed lines it draws are all its colour.
 def rule1_color = draw.Color(4, 51, 255)
 def rule2_color = draw.Color(230, 126, 0)
@@ -50,52 +66,102 @@ def congruence_color = draw.Color(120, 60, 170)
 def rule1_hex = "0433FF"
 
 // ------------------------------------------------------------------ the program
-// Where the program stands: its left edge, and the top of each of its four lines.
+// Where the program stands: its left edge, and the top of each of its seven lines.
+// A rule is two lines, the second indented under the first, and the two rules have
+// more room between them than a rule has between its own two lines. The schedule's
+// opening line has that much room on both sides of it: the bubble that names it
+// stands beside it, between the bar behind the first line and the bar behind the
+// first rule, and has to clear both.
 def prog_x = 70.0
 def rule_indent = 60.0
-def line_y = [300.0, 400.0, 500.0, 590.0]
+def then_indent = 60.0
+def line_y = [210.0, 314.0, 417.0, 487.0, 587.0, 657.0, 737.0]
+// where the program's first line starts, for a slide that shows it again smaller
+def intro_origin = [prog_x, line_y[0]]
 
-def line_insert = egg("run {⊤ ⇒ Mul(Div(Mul(\"a\", 2), 2), 2)};")
+// A line in named pieces, as `egg_segs` answers them, and the whole line: the
+// pieces a press sends into the graph are found by name.
+fun line_of(segs :~ List) :: pc.Pict:
+  pc.beside(~vert: #'baseline, & for List (seg :~ List in segs): seg[1])
+// The term, a piece per node it becomes. Its three 2s are one node.
+def insert_segs:
+  egg_segs([[#false, "run {⊤ ⇒ "], [#'mul_out, "Mul"], [#false, "("], [#'div, "Div"],
+            [#false, "("], [#'mul_in, "Mul"], [#false, "("], [#'a, "\"a\""], [#false, ", "],
+            [#'two, "2"], [#false, "), "], [#'two_div, "2"], [#false, "), "],
+            [#'two_out, "2"], [#false, ")};"]])
+// What each rule does: its `union`, which becomes a dashed line, and for the first
+// rule the shift it builds.
+def rule1_then_segs:
+  egg_segs([[#false, "⇒ "], [#'union, "union"], [#false, "(Mul(x, 2), "], [#'shl, "Shl"],
+            [#false, "(x, "], [#'one, "1"], [#false, "));"]],
+           ~color: rule1_color)
+def rule2_then_segs:
+  egg_segs([[#false, "⇒ "], [#'union, "union"], [#false, "(Div(Shl(x, 1), 2), x)"]],
+           ~color: rule2_color)
+
+def line_insert = line_of(insert_segs)
 def line_open = egg("saturate(run {")
-def line_rule1 = egg("t = Mul(x, 2) ⇒ union(t, Shl(x, 1));", ~color: rule1_color)
-def line_rule2 = egg("t = Div(Shl(x, 1), 2) ⇒ union(t, x)", ~color: rule2_color)
-def line_close = egg(" })")
+def line_close = egg("})")
+// a rule as one picture, so that a press writes its first line and then its second
+def then_drop = line_y[3] - line_y[2]
+fun rule_block(matches :: pc.Pict, does :: pc.Pict) :: pc.Pict:
+  put(put(pc.blank(~width: math.max(matches.width, then_indent + does.width),
+                   ~height: then_drop + does.height),
+          matches, 0.0, 0.0),
+      does, then_indent, then_drop)
+def rule1_block = rule_block(egg("Mul(x, 2)", ~color: rule1_color), line_of(rule1_then_segs))
+def rule2_block = rule_block(egg("Div(Shl(x, 1), 2)", ~color: rule2_color), line_of(rule2_then_segs))
+def rule_x = prog_x + rule_indent
+// where each rule's second line starts
+def rule1_then_at = [rule_x + then_indent, line_y[3]]
+def rule2_then_at = [rule_x + then_indent, line_y[5]]
 
 // The program as frame entries, by the press that brings each on.
 def intro_program :~ Map:
   { #'insert: { #'p_insert: [line_insert, prog_x, line_y[0]] },
-    #'rule1: { #'p_rule1: [line_rule1, prog_x + rule_indent, line_y[2]] },
-    #'rule2: { #'p_rule2: [line_rule2, prog_x + rule_indent, line_y[3]] },
+    #'rule1: { #'p_rule1: [rule1_block, rule_x, line_y[2]] },
+    #'rule2: { #'p_rule2: [rule2_block, rule_x, line_y[4]] },
     #'schedule: { #'p_open: [line_open, prog_x, line_y[1]],
-                  #'p_close: [line_close, prog_x + rule_indent + line_rule2.width, line_y[3]] } }
+                  #'p_close: [line_close, prog_x, line_y[6]] } }
 
 // The three bubbles. Each points at the part of the program it names: the first
 // line from above, the schedule's opening from the empty half of its own line, and
 // the two rules, as one block, from below.
 fun said(s :: String) :: pc.Pict: prose([[s, #'bold]])
 def bubble_insert:
-  bubble_at(line_insert, ~spot: [prog_x, line_y[0]], ~body: [150.0, 150.0],
+  bubble_at(line_insert, ~spot: [prog_x, line_y[0]], ~body: [150.0, line_y[0] - 150.0],
             ~content: said("Initial program"))
+// The bar behind what is running is this much bigger all round than what it is behind.
+def bar_pad = 12.0
+// The schedule's bubble, midway between where those two bars come to.
 def bubble_schedule:
-  bubble_at(line_open, ~spot: [prog_x, line_y[1]], ~body: [480.0, 372.0],
-            ~content: said("Schedule"))
+  def words = said("Schedule")
+  def above = line_y[0] + line_insert.height + bar_pad
+  def below = line_y[2] - bar_pad
+  bubble_at(line_open, ~spot: [prog_x, line_y[1]],
+            ~body: [480.0, (above + below) / 2 - make_bubble(words).height / 2],
+            ~content: words)
 def rules_block:
-  pc.blank(~width: math.max(line_rule1.width, line_rule2.width),
-           ~height: line_y[3] - line_y[2] + line_rule2.height)
+  pc.blank(~width: math.max(rule1_block.width, rule2_block.width),
+           ~height: line_y[4] - line_y[2] + rule2_block.height)
 def bubble_rules:
-  bubble_at(rules_block, ~spot: [prog_x + rule_indent, line_y[2]], ~body: [200.0, 730.0],
+  bubble_at(rules_block, ~spot: [rule_x, line_y[2]], ~body: [250.0, line_y[6] + 85.0],
             ~content: said("Rewrite rules"))
 
-// The bar behind the line that is running. One pict, so a press that moves on to
-// another line slides it there.
-def bar_pad = 12.0
-def bar_w = rule_indent + math.max(line_rule1.width, line_rule2.width + line_close.width) + 2 * bar_pad
-def bar_h = line_insert.height + 2 * bar_pad
-def running_bar:
-  faded(pc.rectangle(~width: bar_w, ~height: bar_h, ~line: #false, ~rounded: 12.0,
-                     ~fill: draw.Color(38, 132, 235, 0.16)))
-fun bar_at(i :: Int) :: Map:
-  { #'bar: [running_bar, prog_x - bar_pad, line_y[i] - bar_pad, band_below] }
+// The bar behind what is running: the first line, or the two lines of a rule. One
+// key, so a press that moves on slides it there.
+fun bar_of(w :: Real, h :: Real) :: pc.Pict:
+  faded(pc.rectangle(~width: w + 2 * bar_pad, ~height: h + 2 * bar_pad, ~line: #false,
+                     ~rounded: 12.0, ~fill: draw.Color(38, 132, 235, 0.16)))
+def bar_line = bar_of(line_insert.width, line_insert.height)
+def bar_rule = bar_of(math.max(rule1_block.width, rule2_block.width), rule1_block.height)
+fun bar_at(what) :: Map:
+  def [bar, x, y]:
+    match what
+    | #'insert: [bar_line, prog_x, line_y[0]]
+    | #'rule1: [bar_rule, rule_x, line_y[2]]
+    | ~else: [bar_rule, rule_x, line_y[4]]
+  { #'bar: [bar, x - bar_pad, y - bar_pad, band_below] }
 
 // ------------------------------------------------------------------ the graph
 // A term: an operator's name in a box, or a leaf in a smaller one.
@@ -153,8 +219,12 @@ def term_edges:
   [[#'op, #'mul_in, #'a], [#'op, #'mul_in, #'two],
    [#'op, #'div, #'mul_in], [#'op, #'div, #'two],
    [#'op, #'mul_out, #'div], [#'op, #'mul_out, #'two]]
-def shl_in_edges: [[#'op, #'shl_in, #'a], [#'op, #'shl_in, #'one], [#'eq_rule1, #'mul_in, #'shl_in]]
-def shl_out_edges: [[#'op, #'shl_out, #'div], [#'op, #'shl_out, #'one], [#'eq_rule1, #'mul_out, #'shl_out]]
+// a shift's two operands, which arrive with it, and then the line that says what
+// it is equal to, which the rule's `union` draws on a press of its own
+def shl_in_ops: [[#'op, #'shl_in, #'a], [#'op, #'shl_in, #'one]]
+def shl_in_edges: shl_in_ops ++ [[#'eq_rule1, #'mul_in, #'shl_in]]
+def shl_out_ops: [[#'op, #'shl_out, #'div], [#'op, #'shl_out, #'one]]
+def shl_out_edges: shl_out_ops ++ [[#'eq_rule1, #'mul_out, #'shl_out]]
 def div_edge: [[#'eq_rule2, #'a, #'div]]
 def congruence_edge: [[#'eq_congruence, #'mul_in, #'mul_out]]
 
@@ -185,6 +255,192 @@ def bubble_space:
               prose_stack([[["e-graphs explore a ", #'plain], ["large space", #'bold]],
                            [["of equivalent programs", #'plain]]]))
 
+// ------------------------------------------------------------------ the presses
+// A piece of a line on its way to being a node: a copy of the piece in a box the
+// node's size, the piece in its middle, laid exactly over the piece. So the press
+// that sends it into the graph keeps the word and the node it turns into centred
+// on one another. `[holder, x, y]`.
+fun leaving(segs :~ List, name, [x :: Real, y :: Real], node :: pc.Pict) :: List:
+  def [piece :: pc.Pict, px :: Real, py :: Real] = egg_seg_at(segs, name, x, y)
+  [pc.overlay(pc.blank(~width: node.width, ~height: node.height), piece),
+   px + piece.width / 2 - node.width / 2,
+   py + piece.height / 2 - node.height / 2]
+
+// A frame in three layers, for a press drawn by hand: the graph's nodes, the bubbles
+// laid over the page, and everything else, which is the page -- the program and the
+// bar behind what is running.
+fun kind(f :: Frame, key):
+  def e :~ List = f.picts[key]
+  cond
+  | nodes.has_key(key): #'node
+  | e.length() > 3 && e[3] == band_callout: #'note
+  | ~else: #'page
+fun part(f :: Frame, wanted) :: Map:
+  for values(m :~ Map = {}) (key in f.picts.keys()):
+    if kind(f, key) == wanted | m ++ { key: f.picts[key] } | m
+
+// The press that sends pieces of the program into the graph, drawn by hand, as the
+// eggcc talk's first example draws its term going in. A press of the ordinary kind
+// cross-fades a key that changes at one rate the whole way, so the boxes would come
+// up while the pieces were still bunched together in their line. Here each piece
+// flies on its own, the box it becomes comes up round it once they have drawn
+// apart, and the arrows between them are drawn last, as they land.
+//
+// `flights` is the nodes this press brings on, each with the piece it starts as.
+// `merges` is more pieces that end up as a node another piece or an earlier press
+// made: the term's second and third 2, and a rule's 1 once there is a 1. They fly
+// to that node and are gone when they get there, which is the sharing an e-graph
+// does.
+//
+// A piece leaves along its own line and then turns towards its place, rather than
+// making straight for it: straight for it is across the lines under its own.
+// `~leave` is how far along that line it is drawn before it turns, as a share of
+// the way across; `~land` bends the end of its path the same way, so that it comes
+// in along the row it is going to -- for the one piece that has a node standing
+// between it and its place. And it passes under the bubbles, which are notes laid
+// over the page, not over them. Everything that is not a node -- the program, its
+// bubbles, the bar -- is whatever the two frames say, moved or faded over the press.
+fun fly_press(page :: pc.Pict, a :: Frame, b :: Frame, flights :~ Map,
+              ~merges: merges :~ List = [], ~extent: extent :: Real = 1.3,
+              ~leave: leave :: Real = 0.75, ~land: land :: Real = 0.0) :: pc.Pict:
+  def standing :~ Map = part(b, #'node)
+  def kept = for List (e in b.edges): keep_when a.edges.contains(e); e
+  // where a piece is, `u` of the way from its line to its place: a curve that sets
+  // off level and, if asked, arrives level
+  fun on_path(x0 :: Real, y0 :: Real, x1 :: Real, y1 :: Real, u :: Real) :: List:
+    def v = 1.0 - u
+    def set_off = v * v * v + 3.0 * u * v * v
+    def arrive = 3.0 * u * u * v + u * u * u
+    [v * v * v * x0 + 3.0 * u * v * v * lerp(x0, x1, leave)
+       + 3.0 * u * u * v * lerp(x1, x0, land) + u * u * u * x1,
+     set_off * y0 + arrive * y1]
+  pc.animate(~extent: extent, ~bend: fun (x): x,
+             fun (t):
+               def u = manim_smooth(t)
+               def become = smooth(clamp01((t - 0.5) / 0.25))
+               def drawn = clamp01((t - 0.75) / 0.25)
+               // A piece leaves its line standing, so as it sets off there are two of
+               // it in one place -- and two of a glyph are bolder than one, which the
+               // line would turn at the press and turn back. So the one that goes
+               // comes up from nothing as it lifts away.
+               def lifting = clamp01(t / 0.1)
+               fun leaving_now(held :: pc.Pict) :: pc.Pict:
+                 if lifting >= 1.0 | held | held.alpha(lifting)
+               def under = magic_between(page, Frame(~picts: part(a, #'page)),
+                                         Frame(~picts: part(b, #'page)), u)
+               def flown :~ Map:
+                 for values(m :~ Map = standing) (key in flights.keys()):
+                   def [held :: pc.Pict, x0 :: Real, y0 :: Real] = flights[key]
+                   def [node, x1 :: Real, y1 :: Real] = (standing[key] :~ List).take(3)
+                   def shown:
+                     cond
+                     | become <= 0.0: leaving_now(held)
+                     | become >= 1.0: node
+                     | ~else: pc.overlay(held.alpha(1.0 - become), as_pict(node).alpha(become))
+                   m ++ { key: [shown, & on_path(x0, y0, x1, y1, u), band_nodes] }
+               def all :~ Map:
+                 if become >= 1.0
+                 | flown
+                 | for values(m :~ Map = flown) ([key, [held :: pc.Pict, x0 :: Real, y0 :: Real]] in merges,
+                                                 i in 0..):
+                     def [_, x1 :: Real, y1 :: Real] = (standing[key] :~ List).take(3)
+                     m ++ { [#'merging, i]: [(if become <= 0.0 | leaving_now(held) | held.alpha(1.0 - become)),
+                                             & on_path(x0, y0, x1, y1, u), band_wires] }
+               def graph:
+                 magic_between(under, Frame(~picts: all, ~edges: kept),
+                               Frame(~picts: all, ~edges: b.edges),
+                               0.3 + 0.7 * drawn, ~wire: intro_wire)
+               magic_between(graph, Frame(~picts: part(a, #'note)),
+                             Frame(~picts: part(b, #'note)), u))
+
+// A rule's `union` becoming the dashed line it draws: a copy of the word leaves the
+// rule, goes over to where the line is being drawn between `from` and `to`, getting
+// smaller as it goes, and is gone as it arrives. Everything else the press does --
+// the line itself, and for the second rule the graph folding up -- is the ordinary
+// press.
+//
+// `~over` bows its path, upward by that much or, below zero, downward, so that it
+// comes into the gap between the two terms from above or from below. A shift and
+// the multiplication it equals stand side by side with the shift on the rule's
+// side, and on a straight path the word would cross the shift to get between them.
+//
+// `~press` is the press the word rides on, for the one that is not the ordinary
+// press between the two frames: the second rule's, which folds the graph up.
+fun union_press(page :: pc.Pict, a :: Frame, b :: Frame, word :~ List, from, to,
+                ~over: over :: Real = 0.0, ~extent: extent :: Real = 1.0,
+                ~press: given :: maybe(pc.Pict) = #false) :: pc.Pict:
+  def [said :: pc.Pict, x0 :: Real, y0 :: Real] = word
+  fun middle(key) :: List:
+    def [p, x :: Real, y :: Real] = (b.picts[key] :~ List).take(3)
+    [x + as_pict(p).width / 2, y + as_pict(p).height / 2]
+  def [fx :: Real, fy :: Real] = middle(from)
+  def [tx :: Real, ty :: Real] = middle(to)
+  def cx0 = x0 + said.width / 2
+  def cy0 = y0 + said.height / 2
+  def cx1 = (fx + tx) / 2
+  def cy1 = (fy + ty) / 2
+  // a curve from the word to the line, by way of a point above the line
+  fun along(p0 :: Real, mid :: Real, p1 :: Real, u :: Real) :: Real:
+    (1.0 - u) * (1.0 - u) * p0 + 2.0 * u * (1.0 - u) * mid + u * u * p1
+  def press :~ pc.Pict = given || magic_press(page, a, b, ~extent: extent, ~wire: intro_wire)
+  pc.animate(~extent: press.epoch_extent(0), ~bend: fun (x): x,
+             fun (t):
+               def frame = press.snapshot(0, t)
+               def u = manim_smooth(clamp01(t / 0.8))
+               // up from nothing as it lifts off the word it copies, as a piece is
+               def left = clamp01(t / 0.1) * (1.0 - smooth(clamp01((t - 0.5) / 0.3)))
+               cond
+               | left <= 0.0: frame
+               | ~else:
+                   def small = said.scale(lerp(1.0, 0.6, u))
+                   put(frame, (if left >= 1.0 | small | small.alpha(left)),
+                       along(cx0, (if over == 0.0 | (cx0 + cx1) / 2 | cx1), cx1, u) - small.width / 2,
+                       along(cy0, (if over == 0.0 | (cy0 + cy1) / 2 | cy1 - over), cy1, u)
+                         - small.height / 2)
+                     .refocus(frame))
+
+// The press on which the graph folds up: the division has turned out to be `a`, so
+// it and what hangs from it come up beside the inner half. A press of the ordinary
+// kind moves everything at once and in straight lines, and here that sends things
+// through each other. The outer shift starts on the left of its multiplication and
+// ends on its right, the two of them rising by the same amount: half way up they are
+// one box. The division crosses over the 2 as closely.
+//
+// So they go in turn. `~sets_off` is when each sets off, as a share of the press,
+// and each takes `~takes` of it: the division first, its multiplication and the 2
+// behind it, the shift last. And the shift goes round (`~rounds`): along the foot of
+// the page, under where the others have left, and then up to its place, rather than
+// straight across the middle. The line the rule's `union` draws comes once they are
+// there.
+fun fold_press(page :: pc.Pict, a :: Frame, b :: Frame,
+               ~sets_off: sets_off :~ Map, ~takes: takes :: Real,
+               ~rounds: rounds :~ List = [], ~extent: extent :: Real = 1.6) :: pc.Pict:
+  def from :~ Map = part(a, #'node)
+  def to :~ Map = part(b, #'node)
+  def kept = for List (e in b.edges): keep_when a.edges.contains(e); e
+  pc.animate(~extent: extent, ~bend: fun (x): x,
+             fun (t):
+               def u = manim_smooth(t)
+               def drawn = clamp01((t - 0.75) / 0.25)
+               def under = magic_between(page, Frame(~picts: part(a, #'page)),
+                                         Frame(~picts: part(b, #'page)), u)
+               def moved :~ Map:
+                 for values(m :~ Map = {}) (key in to.keys()):
+                   def [node, x1 :: Real, y1 :: Real] = (to[key] :~ List).take(3)
+                   def [_, x0 :: Real, y0 :: Real] = (from[key] :~ List).take(3)
+                   def k = manim_smooth(clamp01((t - sets_off.get(key, 0.0)) / takes))
+                   def at:
+                     if rounds.contains(key)
+                     | [x1 - (x1 - x0) * (1.0 - k) * (1.0 - k), y0 + (y1 - y0) * k * k]
+                     | [lerp(x0, x1, k), lerp(y0, y1, k)]
+                   m ++ { key: [node, & at, band_nodes] }
+               def graph:
+                 magic_between(under, Frame(~picts: moved, ~edges: kept),
+                               Frame(~picts: moved, ~edges: b.edges),
+                               0.3 + 0.7 * drawn, ~wire: intro_wire)
+               magic_between(graph, Frame(~picts: part(a, #'note)),
+                             Frame(~picts: part(b, #'note)), u))
+
 fun slide_intro_example():
   def page = page_canvas()
   def prog :~ Map = intro_program
@@ -196,34 +452,68 @@ fun slide_intro_example():
   def p6 :~ Map = p5 ++ prog[#'schedule]
   def p7 :~ Map = p6 ++ { #'b_schedule: [bubble_schedule, 0.0, 0.0, band_callout] }
   def term_keys = [#'a, #'two, #'mul_in, #'div, #'mul_out]
-  def g1 = placed(chain, term_keys)
-  def g2 = placed(chain, term_keys ++ [#'shl_in, #'one])
   def all_keys = term_keys ++ [#'shl_in, #'one, #'shl_out]
-  def g3 = placed(chain, all_keys)
-  def g4 = placed(folded, all_keys)
-  def e1 = term_edges
-  def e2 = e1 ++ shl_in_edges
-  def e3 = e2 ++ shl_out_edges
-  def e4 = e3 ++ div_edge
-  def e5 = e4 ++ congruence_edge
+  def e_shl_in = term_edges ++ shl_in_edges
+  def e_shl_out = e_shl_in ++ shl_out_edges
+  def e_div = e_shl_out ++ div_edge
+  def e_all = e_div ++ congruence_edge
+  // the program, a part at a time, each named once it is there
+  def written:
+    [Frame(), Frame(~picts: p1), Frame(~picts: p2), Frame(~picts: p3), Frame(~picts: p4),
+     Frame(~picts: p5), Frame(~picts: p6), Frame(~picts: p7)]
+  // run it: the first line inserts the term
+  def f_term = Frame(~picts: p7 ++ bar_at(#'insert) ++ placed(chain, term_keys), ~edges: term_edges)
+  // the first rule, once for each multiplication: the shift, and then the line
+  def f_shl_in:
+    Frame(~picts: p7 ++ bar_at(#'rule1) ++ placed(chain, term_keys ++ [#'shl_in, #'one]),
+          ~edges: term_edges ++ shl_in_ops)
+  def f_eq_in = Frame(~picts: f_shl_in.picts, ~edges: e_shl_in)
+  def f_shl_out:
+    Frame(~picts: p7 ++ bar_at(#'rule1) ++ placed(chain, all_keys), ~edges: e_shl_in ++ shl_out_ops)
+  def f_eq_out = Frame(~picts: f_shl_out.picts, ~edges: e_shl_out)
+  // the second rule: the division is `a`, and the outer half folds up beside the inner
+  def f_fold = Frame(~picts: p7 ++ bar_at(#'rule2) ++ placed(folded, all_keys), ~edges: e_div)
+  // no rule: the two multiplications have equal operands
+  def f_congruent = Frame(~picts: p7 ++ placed(folded, all_keys), ~edges: e_all)
   def space_at = [1412.0 - bubble_space.width / 2, 820.0]
-  magic_slide(
-    page,
-    [Frame(),
-     // the program, a part at a time, each named once it is there
-     Frame(~picts: p1), Frame(~picts: p2),
-     Frame(~picts: p3), Frame(~picts: p4), Frame(~picts: p5),
-     Frame(~picts: p6), Frame(~picts: p7),
-     // run it: the first line inserts the term
-     Frame(~picts: p7 ++ bar_at(0) ++ g1, ~edges: e1),
-     // the first rule, once for each multiplication
-     Frame(~picts: p7 ++ bar_at(2) ++ g2, ~edges: e2),
-     Frame(~picts: p7 ++ bar_at(2) ++ g3, ~edges: e3),
-     // the second rule: the division is `a`, and the outer half folds up beside the inner
-     Frame(~picts: p7 ++ bar_at(3) ++ g4, ~edges: e4),
-     // no rule: the two multiplications have equal operands
-     Frame(~picts: p7 ++ g4, ~edges: e5),
-     Frame(~picts: p7 ++ g4 ++ { #'b_space: [bubble_space, space_at[0], space_at[1], band_callout] },
-           ~edges: e5)],
-    ~wire: intro_wire,
-    ~extent_of: fun (i): if i == 11 | 1.6 | 1.0)
+  def f_space:
+    Frame(~picts: f_congruent.picts ++ { #'b_space: [bubble_space, space_at[0], space_at[1], band_callout] },
+          ~edges: e_all)
+
+  // what leaves the program on each of those presses
+  def insert_at = [prog_x, line_y[0]]
+  def term_flights:
+    for values(m :~ Map = {}) (key in term_keys):
+      m ++ { key: leaving(insert_segs, key, insert_at, nodes[key]) }
+  def term_merges:
+    for List (name in [#'two_div, #'two_out]):
+      [#'two, leaving(insert_segs, name, insert_at, nodes[#'two])]
+  def shl_piece_in = leaving(rule1_then_segs, #'shl, rule1_then_at, nodes[#'shl_in])
+  def shl_piece_out = leaving(rule1_then_segs, #'shl, rule1_then_at, nodes[#'shl_out])
+  def one_piece = leaving(rule1_then_segs, #'one, rule1_then_at, nodes[#'one])
+  def union_1 = egg_seg_at(rule1_then_segs, #'union, & rule1_then_at)
+  def union_2 = egg_seg_at(rule2_then_segs, #'union, & rule2_then_at)
+
+  fun press(a :: Frame, b :: Frame) :: pc.Pict: magic_press(page, a, b, ~wire: intro_wire)
+  def presses:
+    (for List (i in 1..written.length()): press(written[i - 1], written[i]))
+      ++ [fly_press(page, written[written.length() - 1], f_term, term_flights,
+                    ~merges: term_merges, ~extent: 1.5),
+          fly_press(page, f_term, f_shl_in, { #'shl_in: shl_piece_in, #'one: one_piece }),
+          // from below, where there is nothing on the way; the second time from
+          // above, the pair being at the foot of the page
+          union_press(page, f_shl_in, f_eq_in, union_1, #'mul_in, #'shl_in, ~over: -200.0),
+          // this shift's place is under the 1, which it has to go round
+          fly_press(page, f_eq_in, f_shl_out, { #'shl_out: shl_piece_out },
+                    ~merges: [[#'one, one_piece]], ~land: 0.55),
+          union_press(page, f_shl_out, f_eq_out, union_1, #'mul_out, #'shl_out, ~over: 260.0),
+          union_press(page, f_eq_out, f_fold, union_2, #'a, #'div,
+                      ~press: fold_press(page, f_eq_out, f_fold, ~extent: 1.6, ~takes: 0.7,
+                                         // the 1 waits as well: where it is going
+                                         // is on the multiplication's way up
+                                         ~sets_off: { #'two: 0.12, #'mul_out: 0.12,
+                                                      #'shl_out: 0.3, #'one: 0.3 },
+                                         ~rounds: [#'shl_out])),
+          press(f_fold, f_congruent),
+          press(f_congruent, f_space)]
+  pc.switch(magic_still(page, written[0], ~wire: intro_wire), & presses)

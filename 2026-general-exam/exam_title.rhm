@@ -68,11 +68,14 @@ fun title_page() :: pc.Pict:
                    0.0, 0.0)
   def titled_page = put(banded, title_words, title_left, title_top)
   def named = put(titled_page, author_words, title_left + 6.0, author_top)
-  // the school's mark, bottom left, as the eggcc title had it
+  // The school's mark, bottom left, as the eggcc title had it. Its picture hangs a
+  // few pixels over the page's edge, and the page keeps its own size all the same:
+  // a title page a little bigger than every other page is centred a little off them.
   put(named,
       as_pict(image_pict(media("image2.png"), 616.548, 101.578,
                          ~crop: [0.121, 0.318, 0.135, 0.37])),
       -4.619, 984.406)
+    .refocus(named)
 
 fun slide_title():
   title_page()

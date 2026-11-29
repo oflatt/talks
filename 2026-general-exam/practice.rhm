@@ -96,8 +96,9 @@ fun words(lines :~ List) :: pc.Pict:
   prose_stack(for List (s in lines): [[s, #'bold]])
 
 // A bubble whose body is centred on `cx` with its top at `y`, pointing at the tiles
-// named. Each spike stops at the edge of a tile -- its field, its logo and its name
-// together -- so no spike runs through a word.
+// named. Each spike stops a little short of a tile -- its field, its logo and its
+// name together -- so no spike runs through a word, or ends touching one.
+def spike_stand_off = 12.0
 fun pointing(keys :~ List, lines :~ List, ~cx: cx :: Real, ~y: y :: Real,
              ~color: color = talk_blue) :: pc.Pict:
   def padding = 22.0
@@ -106,7 +107,8 @@ fun pointing(keys :~ List, lines :~ List, ~cx: cx :: Real, ~y: y :: Real,
   def markers:
     for List (key in keys):
       def [x, ty, w, h] = (tiles[key] :~ Tile).bounds
-      [pc.blank(~width: w, ~height: h), x, ty]
+      [pc.blank(~width: w + 2 * spike_stand_off, ~height: h + 2 * spike_stand_off),
+       x - spike_stand_off, ty - spike_stand_off]
   def placed = layer([[slot, cx - content.width / 2 - padding, y]] ++ markers)
   multi_callout(~on: placed, ~place: slot,
                 ~at: for List ([m, _, _] in markers): m,

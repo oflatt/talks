@@ -70,7 +70,9 @@ fun at_row(col :: Int, row :: Real, p :: pc.Pict) :: List:
   [p, col_x[col], first_y + row * line_h]
 
 fun slide_landscape():
-  def page = titled(landscape_title)
+  // on the left edge the columns share, rather than where a title stands on a slide
+  // that has nothing to line up with: a bold capital has a few units of air to its left
+  def page = titled(landscape_title, ~at: [col_x[0] - 4.0, title_y])
   // egg
   def egg_proofs = item("Proof production")
   def egg:

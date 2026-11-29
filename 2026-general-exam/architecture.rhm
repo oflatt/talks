@@ -40,13 +40,17 @@ def arch_red = draw.Color(0xEE, 0x22, 0x0C)
 // then the small box some passes carry -- shell, colour and words again -- and the
 // star on its corner over all of it. Each has a band of its own: two things in one
 // band have no order between them, and a white shell over its own colour hides it.
+// The two colours of a box on the left overlap, so they are two bands as well: in
+// one, the second came on under the first and then stood over it, and where they
+// cross the box changed as the next press began.
 def band_shell = 0
 def band_fill = 1
-def band_words = 2
-def band_lift = 3
-def band_lift_fill = 4
-def band_lift_words = 5
-def band_star = 6
+def band_fill_over = 2
+def band_words = 3
+def band_lift = 4
+def band_lift_fill = 5
+def band_lift_words = 6
+def band_star = 7
 
 // ------------------------------------------------------------------ pieces
 def box_w = 224.0
@@ -141,12 +145,33 @@ fun left_tint(k, which) :: Map:
   def [x, y] = left_corner(k)
   match which
   | #'slotted: { [#'slotted, k]: [slotted_blob, x, y, band_fill] }
-  | #'proof: { [#'proof, k]: [proof_blob, x, y, band_fill] }
+  | #'proof: { [#'proof, k]: [proof_blob, x, y, band_fill_over] }
   | ~else: { [#'star, k]: star_on(x, y) }
 
 // The red, wavy, two-headed arrows between the core and everything round it: the
 // components call into each other. All six are one picture, written one after
 // another.
+//
+// An arrow runs between two points given: where it meets the core and where it
+// meets the component. For the two beside the core those are the middles of the
+// facing sides. For the four at its corners they are on the facing edges, a little
+// in from the corner. The shortest way, along the line between the two centres,
+// ends an arrow on a corner -- and the top-left corner of every box is where its
+// star goes, so two of the arrowheads were under stars.
+def tangle_in = 40.0          // how far in from the middle of an edge a corner's arrow meets it
+def tangle_clear = 5.0        // and how far off the border an arrowhead stops
+fun tangle_ends(k) :: List:
+  def [_, cx :: Real, cy :: Real] = left[#'ci]
+  def [_, x :: Real, y :: Real] = left[k]
+  def side = if x < cx | -1.0 | 1.0
+  cond
+  | y == cy:
+      def reach = box_w / 2 + tangle_clear
+      [[cx + side * reach, cy], [x - side * reach, y]]
+  | ~else:
+      def up = if y < cy | -1.0 | 1.0
+      def reach = box_h / 2 + tangle_clear
+      [[cx + side * tangle_in, cy + up * reach], [x - side * tangle_in, y - up * reach]]
 fun tangle(from :~ List, to :~ List) :: List:
   def [ax :: Real, ay :: Real] = from
   def [bx :: Real, by :: Real] = to
@@ -155,11 +180,8 @@ fun tangle(from :~ List, to :~ List) :: List:
   def len = math.sqrt(dx * dx + dy * dy)
   def ux = dx / len
   def uy = dy / len
-  // leave each box by its border, a little clear of it
-  fun exit(hw :: Real, hh :: Real) :: Real:
-    math.min((if ux == 0 | 1.0e9 | hw / math.abs(ux)), (if uy == 0 | 1.0e9 | hh / math.abs(uy)))
-  def t0 = exit(box_w / 2, box_h / 2) + 5.0
-  def t1 = len - exit(box_w / 2, box_h / 2) - 5.0
+  def t0 = 0.0
+  def t1 = len
   def head = 16.0
   def wave = draw.Path()
   def steps = 48
@@ -184,11 +206,10 @@ fun tangle(from :~ List, to :~ List) :: List:
                   ~pen: draw.Pen(~color: arch_red, ~width: 4.0), ~weight: 0.35),
    tip(t0, -1.0), tip(t1, 1.0)]
 def tangles:
-  def [_, cx :: Real, cy :: Real] = left[#'ci]
   def parts:
     List.append(& for List (k in [#'cm, #'qo, #'sm, #'qe, #'pe, #'ra]):
-                    def [_, x :: Real, y :: Real] = left[k]
-                    tangle([cx, cy], [x, y]))
+                    def [at_core, at_it] = tangle_ends(k)
+                    tangle(at_core, at_it))
   for values(q :~ pc.Pict = blank_slide) (p in parts): put(q, p, 0.0, 0.0)
 
 // The legend, under the left side.
@@ -359,7 +380,8 @@ fun right_side(passes :~ List, ~tinted: tinted :: Boolean) :: Frame:
 def big_ir:
   for List ([base, ext] in ir_names): ir_name(base, ext, ~size: 68.0)
 def stack_x = 500.0
-def stack_y = [110.0, 380.0, 650.0, 920.0]
+// down the page from under the section's header to as far above its foot
+def stack_y = [150.0, 420.0, 690.0, 960.0]
 def small_pass_w = 300.0
 def small_pass_h = 76.0
 def small_pass_shells :~ Map:
@@ -433,13 +455,55 @@ fun slide_architecture():
     for values(acc :~ List = [], sofar :~ Map = stack.picts) (n :~ Map in notes):
       def now = sofar ++ n
       values(acc ++ [Frame(~picts: now, ~edges: stack.edges)], now)
-  magic_slide(
-    page,
+  def frames :~ List:
     [Frame()] ++ left_frames
       ++ [Frame(~picts: tangled), Frame(~picts: keyed),
           Frame(~picts: with_slotted), Frame(~picts: with_proof), Frame(~picts: with_stars),
           r_plain, r_tinted, r_full, r_said,
           stack]
-      ++ note_frames,
-    ~wire: arch_wire,
-    ~extent_of: fun (i): if i == 16 || i == 18 | 1.5 | 1.0)
+      ++ note_frames
+  // Two of the presses do two things, and do them in turn rather than at once.
+  //
+  // The congruence pass arrives where the slotted pass was standing. Brought on in
+  // one move, it came up through the slotted pass as that one left: two boxes and
+  // two small boxes in one place. So the slotted pass goes up first, and the pass
+  // comes into the room that leaves -- with the stars, and the new name of what
+  // comes out of the proof pass, which are about the pass and wait for it.
+  def r_room:
+    def held = [[#'ir, 3]] ++ (for List (k in core_keys): [#'star, k])
+    def picts:
+      for values(m :~ Map = {}) (key in r_tinted.picts.keys()):
+        def stays = held.contains(key) || !r_full.picts.has_key(key)
+        m ++ { key: (if stays | r_tinted.picts[key] | r_full.picts[key]) }
+    Frame(~picts: picts, ~edges: r_tinted.edges)
+  // And the languages. Everything but the passes and the names between them is let
+  // go of first, and then those seven things cross the page and grow. Done at once,
+  // the figure faded out as they crossed it, and they went through the middle of it.
+  def r_bare:
+    def picts:
+      for values(m :~ Map = {}) (key in stack.picts.keys()):
+        if r_said.picts.has_key(key) | m ++ { key: r_said.picts[key] } | m
+    def edges:
+      for List (e :~ List in r_said.edges):
+        keep_when picts.has_key(e[1]) && picts.has_key(e[2])
+        e
+    Frame(~picts: picts, ~edges: edges)
+  fun press(a :: Frame, b :: Frame, ~extent: extent :: Real = 1.0) :: pc.Pict:
+    magic_press(page, a, b, ~extent: extent, ~wire: arch_wire)
+  fun in_turn(first :: pc.Pict, second :: pc.Pict) :: pc.Pict:
+    def e1 = first.epoch_extent(0)
+    def e2 = second.epoch_extent(0)
+    def share = e1 / (e1 + e2)
+    pc.animate(~extent: e1 + e2, ~bend: fun (x): x,
+               fun (t):
+                 if t < share
+                 | first.snapshot(0, t / share)
+                 | second.snapshot(0, (t - share) / (1.0 - share)))
+  pc.switch(magic_still(page, frames[0], ~wire: arch_wire),
+            & for List (i in 1..frames.length()):
+                def a :~ Frame = frames[i - 1]
+                def b :~ Frame = frames[i]
+                cond
+                | b === r_full: in_turn(press(a, r_room, ~extent: 0.5), press(r_room, b, ~extent: 0.8))
+                | b === stack: in_turn(press(a, r_bare, ~extent: 0.5), press(r_bare, b, ~extent: 0.9))
+                | ~else: press(a, b, ~extent: if i == 16 || i == 18 | 1.5 | 1.0))

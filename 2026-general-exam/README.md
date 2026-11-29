@@ -26,7 +26,7 @@ and of the eggcc talk's slides, which the first section and the backup reuse.
 | `make show` | runs the talk (`racket talk.rhm`) |
 | `make show SKIP=20` | runs it from slide 21 |
 | `make` | builds `talk.pdf`, one page per press |
-| `make check` | lists every press's duration; flags a press that changes nothing, and a slide that opens on an empty page |
+| `make check` | lists every press's duration and how the show gets from each slide to the next; fails on a press that changes nothing, a slide that opens on an empty page, a frame that is not the page's size or draws past it, a press that starts on a different picture from the last, and a pan that does not show the two pages whole (see `HELPERS.md`, section 10) |
 | `make frames` | renders every press to `frames/` as PNGs |
 | `make test` | checks the helper library |
 

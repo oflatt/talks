@@ -1,49 +1,378 @@
 #lang rhombus
-// `make check`: each slide's presses and how long they run, and what the clicker
-// would waste -- a press that changes nothing, its end looking like its start, and
-// a slide that comes to rest on an empty page when the show turns to it.
+// `make check`: what the clicker would waste, and what the screen would cut.
 //
-// A slide that draws its first thing as it arrives (`drawn_in`) carries that
-// animation in front of epoch 0; it is listed as the slide's arrival, since no
-// press of its own plays it.
+// Each slide's presses and how long they run, and under a slide whatever is wrong
+// with it:
+//
+//   DEAD PRESS     a press that changes nothing, its end looking like its start
+//   EMPTY OPENING  a slide that comes to rest on an empty page when the show turns
+//                  to it
+//   NOT THE PAGE   a frame that is not the page's size. The show centres what it is
+//                  handed, so a slide that has grown -- anything put part-way off a
+//                  page grows it -- is shown off its place by half of what it grew
+//   OFF THE PAGE   ink past the edge of the page, in any frame. The screen cuts it
+//                  there, and a pan carries what is left of it over the page beside
+//   CUT OFF        ink lost off the top of a slide that was moved up its page
+//                  (`lifted`), which cuts what goes over so the screen need not
+//   JUMP           a press that starts on a different picture from the one the
+//                  press before it came to rest on
+//
+// Then the turns from each slide to the next, as the show makes them -- a cut where
+// one slide hands its last picture to the next, a pan elsewhere -- and under a turn:
+//
+//   BAD PAN        a pan in which the two pages are not whole and side by side the
+//                  whole way across: one hides part of the other, or stops short
+//   SAME PICTURE   a pan that carries a picture off and brings the same one back,
+//                  where the show was meant to cut
+//
+// Any of these fails the check. The frames of a slide are five to a press -- its
+// start, its end, and three between, since a thing can leave the page and come back
+// within one press -- and a slide that draws its first thing as it arrives
+// (`drawn_in`) carries that in front of epoch 0, listed as its arrival.
 import:
   file("talk.rhm") open
+  "slidehelpers/deckstyle.rhm".cut_to_page
+  "slidehelpers/deckstyle.rhm".pages_cut
+  // the show itself, for the turns: it is walked, not shown
+  "slidehelpers/glide/show.rhm" as show
+  slideshow as sl
+  lib("slideshow/main.rkt") as ss
   pict as pc
   draw
+  lib("racket/base.rkt") as rkt
+
 fun as_pict_of(v) :: pc.Pict:
   if v is_a pc.Pict | v | pc.Pict.from_handle(v)
-def check_scale = 0.2
-fun pixels(p :: pc.Pict):
-  def q = p.scale(check_scale)
-  def bm = draw.Bitmap([math.exact(math.ceiling(q.width)), math.exact(math.ceiling(q.height))])
-  q.draw(bm.make_dc())
-  bm.argb_pixels()
 fun round2(x): math.round(x * 100) / 100
+
+def mutable problems = 0
+fun problem(line :: String):
+  problems := problems + 1
+  println("  " +& line)
+
+// ---------------------------------------------------------------- a frame, read back
+//
+// A frame is drawn small, with a border of nothing round the page: whatever is
+// drawn past the page lands in the border, where it can be seen.
+def check_scale = 0.2
+def border = 400.0                          // slide units looked at past each edge
+def bpx :: Int = math.exact(math.round(border * check_scale))
+def pw :: Int = math.exact(math.round(slide_width * check_scale))
+def ph :: Int = math.exact(math.round(slide_height * check_scale))
+def bw :: Int = pw + 2 * bpx
+def bh :: Int = ph + 2 * bpx
+def nothing = Bytes.make(bw * bh * 4, 0)
+def nothing_across = Bytes.make(pw * 4, 0)
+
+fun shot(p :: pc.Pict) :: Bytes:
+  def bm = draw.Bitmap([bw, bh])
+  p.scale(check_scale).draw(bm.make_dc(), ~dx: bpx, ~dy: bpx)
+  bm.argb_pixels()
+
+// How many bytes of two shots are apart by more than a shade, counted as far as
+// `stop`: a pict that reaches the page through an `alpha(1.0)` layer comes out a
+// shade off all over, and that is not a change.
+fun differ(a :~ Bytes, b :~ Bytes, ~stop: stop :: Int = 40) :: Int:
+  cond
+  | rkt.#{equal?}(a, b): 0
+  | ~else:
+      def n = a.length()
+      recur go(k :~ Int = 0, d :~ Int = 0):
+        cond
+        | d >= stop || k >= n: d
+        | math.abs(a[k] - b[k]) > 24: go(k + 1, d + 1)
+        | ~else: go(k + 1, d)
+
+// Is the border empty? Nearly always, so this is asked the fast way: the page is
+// blanked out of a copy, and what is left is nothing or it is not.
+fun border_empty(px :~ Bytes) :: Boolean:
+  def b = px.copy()
+  for (y in bpx .. bpx + ph):
+    b.copy_from(4 * (y * bw + bpx), nothing_across)
+  rkt.#{equal?}(b, nothing)
+
+// How far past each edge of the page a shot has ink, in slide units: left, top,
+// right, bottom. A faint fringe is not ink. With `~white: #false`, neither is
+// white: a slide moved up its page takes its own white page with it.
+fun past_edges(px :~ Bytes, ~white: white = #true) :: List:
+  def far = Array(0, 0, 0, 0)
+  fun look(x :: Int, y :: Int):
+    def k = 4 * (y * bw + x)
+    when px[k] >= 24 && (white || px[k + 1] <= 244 || px[k + 2] <= 244 || px[k + 3] <= 244)
+    | far[0] := math.max(far[0], bpx - x)
+      far[1] := math.max(far[1], bpx - y)
+      far[2] := math.max(far[2], x + 1 - (bpx + pw))
+      far[3] := math.max(far[3], y + 1 - (bpx + ph))
+  for (y in 0..bh):
+    if y >= bpx && y < bpx + ph
+    | for (x in 0..bpx): look(x, y)
+      for (x in bpx + pw .. bw): look(x, y)
+    | for (x in 0..bw): look(x, y)
+  for List (v in far): math.max(0, v) / check_scale
+
+fun worse(a :~ List, b :~ List) :: List:
+  for List (x in a, y in b): math.max(x, y)
+def none_past = [0, 0, 0, 0]
+fun edges_said(far :~ List) :: String:
+  def names = ["left", "top", "right", "bottom"]
+  def parts:
+    for List (v in far, name in names):
+      keep_when v > 0
+      math.exact(math.round(v)) +& " past the " +& name
+  String.join(parts, ", ")
+
 // How much of a page is not white, under the strip the section header stands in:
 // the header is on every slide of a section and is not what a slide is about.
-def header_rows = math.exact(math.ceiling(60 * check_scale))
-fun ink_under_header(p :: pc.Pict) :: Int:
-  def w = math.exact(math.ceiling(p.width * check_scale))
-  def px = pixels(p)
-  for values(n = 0) (k in (header_rows * w * 4) .. px.length()):
-    if k mod 4 != 0 && px[k] < 231 | n + 1 | n
-def total:
-  for values(n = 0) (mk in all_slides, i in 0..):
-    def p = as_pict_of(mk())
-    def lead = p.epoch_extent(-1)
-    def exts = for List (e in 0..p.duration): round2(p.epoch_extent(e))
-    println("slide " +& (i + 1) +& ": "
-              +& (if lead == 0 | "" | "arrives in " +& round2(lead) +& ", then ")
-              +& exts)
-    when ink_under_header(p.snapshot(0, 0.0)) < 40
-    | println("  EMPTY OPENING: slide " +& (i + 1) +& " comes to rest on an empty page")
-    for (e in 0..p.duration):
-      // a slide may open on a still, which is no press
-      skip_when e == 0 && p.epoch_extent(0) == 0
-      def a = pixels(p.snapshot(e, 0.0))
-      def b = pixels(p.snapshot(e, 1.0))
-      def diff = for values(d = 0) (k in 0..a.length()): if math.abs(a[k] - b[k]) > 24 | d + 1 | d
-      when diff < 40
-      | println("  DEAD PRESS: slide " +& (i + 1) +& " epoch " +& e +& " changes only " +& diff +& " bytes")
-    n + p.duration
-println("total epochs " +& total)
+def header_rows :: Int = math.exact(math.ceiling(60 * check_scale))
+fun ink_under_header(px :~ Bytes) :: Int:
+  for values(n :~ Int = 0) (y in bpx + header_rows .. bpx + ph):
+    for values(n :~ Int = n) (x in bpx .. bpx + pw):
+      def k = 4 * (y * bw + x)
+      n + (if px[k + 1] < 231 | 1 | 0) + (if px[k + 2] < 231 | 1 | 0)
+        + (if px[k + 3] < 231 | 1 | 0)
+
+// The times a press is looked at. A still has the one picture.
+fun times(p :: pc.Pict, e :: Int) :: List:
+  if p.epoch_extent(e) == 0 | [0.0] | [0.0, 0.25, 0.5, 0.75, 1.0]
+fun epoch_said(e :: Int) :: String:
+  if e < 0 | "the arrival" | "epoch " +& e
+
+// ---------------------------------------------------------------- the slides
+fun check_slide(mk, i :: Int) :: pc.Pict:
+  def cuts = pages_cut()
+  def p = as_pict_of(mk())
+  def was_cut = pages_cut() > cuts
+  def lead = p.epoch_extent(-1)
+  def exts = for List (e in 0..p.duration): round2(p.epoch_extent(e))
+  println("slide " +& (i + 1) +& ": "
+            +& (if lead == 0 | "" | "arrives in " +& round2(lead) +& ", then ")
+            +& exts)
+  def first = if lead == 0 | 0 | -1
+  // the picture the press before came to rest on
+  def mutable rest = #false
+  for (e in first..p.duration):
+    def still = p.epoch_extent(e) == 0
+    def mutable sized = #true
+    def mutable far :~ List = none_past
+    def mutable far_at_rest = #false
+    def shots :~ List:
+      for List (n in times(p, e)):
+        def q = p.snapshot(e, n)
+        unless math.abs(q.width - slide_width) < 0.01
+                 && math.abs(q.height - slide_height) < 0.01
+        | when sized
+          | problem("NOT THE PAGE: slide " +& (i + 1) +& " " +& epoch_said(e)
+                      +& " is " +& round2(q.width) +& " x " +& round2(q.height)
+                      +& ", and the page is " +& slide_width +& " x " +& slide_height)
+          sized := #false
+        def px = shot(q)
+        unless border_empty(px)
+        | def here = past_edges(px)
+          far := worse(far, here)
+          when here != none_past && (still || n == 1.0)
+          | far_at_rest := #true
+        px
+    unless far == none_past
+    | problem("OFF THE PAGE: slide " +& (i + 1) +& " " +& epoch_said(e) +& " draws "
+                +& edges_said(far)
+                +& (if far_at_rest | ", and comes to rest there" | ", on its way"))
+    def a :~ Bytes = shots[0]
+    def b :~ Bytes = shots[shots.length() - 1]
+    when e == 0 && ink_under_header(a) < 40
+    | problem("EMPTY OPENING: slide " +& (i + 1) +& " comes to rest on an empty page")
+    cond
+    | !rest: #void
+    // a still is cut to, and the cut is its press: it has to show something new
+    | still && e > 0:
+        when differ(rest, a) < 40
+        | problem("DEAD PRESS: slide " +& (i + 1) +& " epoch " +& e +& " is the picture before it")
+    | ~else:
+        def d = differ(rest, a, ~stop: 4000)
+        when d >= 40
+        | problem("JUMP: slide " +& (i + 1) +& " " +& epoch_said(e)
+                    +& " starts on a different picture from the one before it ended on ("
+                    +& (if d >= 4000 | "4000 or more" | d) +& " bytes apart)")
+    // dead when it ends as it began and was never anything else on the way: a
+    // press that draws one short line changes little, and a word crossing the page
+    // to become that line is not nothing
+    when !still && e >= 0
+    | def most = for values(most = 0) (px in shots.drop(1)): math.max(most, differ(a, px))
+      when most < 40
+      | problem("DEAD PRESS: slide " +& (i + 1) +& " epoch " +& e +& " changes only "
+                  +& most +& " bytes")
+    rest := b
+  // What the cut of a slide moved up its page takes away: the slide again, uncut.
+  when was_cut
+  | def whole = parameterize { cut_to_page: #false }: as_pict_of(mk())
+    def mutable lost :~ List = none_past
+    def mutable where = #false
+    for (e in first..whole.duration):
+      for (n in times(whole, e)):
+        def here = past_edges(shot(whole.snapshot(e, n)), ~white: #false)
+        when here != none_past && !where
+        | where := e
+        lost := worse(lost, here)
+    unless lost == none_past
+    | problem("CUT OFF: slide " +& (i + 1) +& " was moved on its page and loses ink "
+                +& edges_said(lost) +& ", first in " +& epoch_said(where))
+  p
+
+def built :~ List:
+  for List (mk in all_slides, i in 0..):
+    def p = check_slide(mk, i)
+    rkt.#{flush-output}()
+    p
+println("total epochs " +& (for values(n = 0) (p :~ pc.Pict in built): n + p.duration))
+
+// ---------------------------------------------------------------- the turns
+//
+// The show is walked the way `talk.rhm` runs it, short of the screen, and hands
+// back what it would do between each slide and the next. A pan is then drawn at
+// a few places along its way -- the very picture the show draws there -- and held
+// against the two pages each drawn alone, as far along: the page before to its side
+// of where they meet, the page coming on to the other. They have to agree to the
+// pixel. A page that hides part of the other does not, nor one carried a different
+// distance from the screen's, nor ink that hangs off its own page over the other.
+//
+// The pages here are the screen: slideshow's client area and the margin round it,
+// which a slide is drawn into. Each page is drawn alone at the place the pan puts
+// it rather than drawn once and moved as pixels, because text and thin lines are
+// set on whole pixels, and a page drawn a pixel further on is not the same pixels a
+// pixel further on.
+def client = sl.blank_client()
+def m = ss.margin
+def screen_w = client.width + 2 * m
+def screen_h = client.height + 2 * m
+fun whole_number(x): math.abs(x - math.round(x)) < 0.000001
+def pan_scale = if whole_number(screen_w * 0.5) && whole_number(screen_h * 0.5) | 0.5 | 1.0
+def W :: Int = math.exact(math.round(screen_w * pan_scale))
+def H :: Int = math.exact(math.round(screen_h * pan_scale))
+
+fun screen_shot(p :: pc.Pict) :: Bytes:
+  def bm = draw.Bitmap([W, H])
+  p.scale(pan_scale).draw(bm.make_dc(), ~dx: m * pan_scale, ~dy: m * pan_scale)
+  bm.argb_pixels()
+
+// Which way a pan carries the pages, as the part of the screen each crosses.
+fun pan_reach(dir) :: List:
+  match dir
+  | #'down: [0.0, screen_h]
+  | #'up: [0.0, -screen_h]
+  | #'right: [screen_w, 0.0]
+  | #'left: [-screen_w, 0.0]
+
+// The screen `d` pixels into a pan, from the two pages each drawn alone that far
+// along: the page before on its side of where they meet, the page coming on beyond.
+fun two_pages(before :~ Bytes, coming :~ Bytes, dir, d :: Int) :: Bytes:
+  def out = before.copy()
+  match dir
+  | #'down: out.copy_from(4 * W * (H - d), coming, 4 * W * (H - d), 4 * W * H)
+  | #'up: out.copy_from(0, coming, 0, 4 * W * d)
+  | #'right:
+      for (y in 0..H):
+        def r = 4 * W * y
+        out.copy_from(r + 4 * (W - d), coming, r + 4 * (W - d), r + 4 * W)
+  | #'left:
+      for (y in 0..H):
+        def r = 4 * W * y
+        out.copy_from(r, coming, r, r + 4 * d)
+  out
+
+// Pixels of two screens that are apart, and the box they lie in.
+fun apart(a :~ Bytes, b :~ Bytes) :: List:
+  cond
+  | rkt.#{equal?}(a, b): [0, #false]
+  | ~else:
+      def box = Array(W, H, -1, -1)
+      def n:
+        for values(n :~ Int = 0) (y in 0..H):
+          for values(n :~ Int = n) (x in 0..W):
+            def k = 4 * (y * W + x)
+            def off:
+              math.abs(a[k] - b[k]) > 24 || math.abs(a[k + 1] - b[k + 1]) > 24
+                || math.abs(a[k + 2] - b[k + 2]) > 24 || math.abs(a[k + 3] - b[k + 3]) > 24
+            when off
+            | box[0] := math.min(box[0], x)
+              box[1] := math.min(box[1], y)
+              box[2] := math.max(box[2], x)
+              box[3] := math.max(box[3], y)
+            if off | n + 1 | n
+      [n, if n == 0 | #false | for List (v in box): math.exact(math.round(v / pan_scale))]
+
+// How much of the ink of two screens is the same ink in the same place.
+fun shared_ink(a :~ Bytes, b :~ Bytes) :: Real:
+  fun inked(px :~ Bytes, k :: Int):
+    px[k] >= 24 && (px[k + 1] < 231 || px[k + 2] < 231 || px[k + 3] < 231)
+  def values(either, both):
+    for values(either :~ Int = 0, both :~ Int = 0) (i in 0 .. W * H):
+      def k = 4 * i
+      def ia = inked(a, k)
+      def ib = inked(b, k)
+      def same:
+        ia && ib && math.abs(a[k + 1] - b[k + 1]) <= 24 && math.abs(a[k + 2] - b[k + 2]) <= 24
+          && math.abs(a[k + 3] - b[k + 3]) <= 24
+      values(if ia || ib | either + 1 | either, if same | both + 1 | both)
+  if either < 400 | 0.0 | both / (1.0 * either)
+
+println("")
+println("the turns, on a " +& screen_w +& " x " +& screen_h +& " screen:")
+// as `talk.rhm` sets the show up
+show.set_slide_numbers(#true)
+show.set_transitions(#'down)
+def turns :~ List:
+  show.rehearse(fun ():
+                  show.show_slides(for List (p in built): fun (): p,
+                                   ~width: slide_width, ~height: slide_height))
+for ([number, arrival, handed, before, laid :~ pc.Pict, shown :~ pc.Pict] in turns):
+  skip_when !before
+  def own = laid.epoch_extent(-1)
+  def then_draws = if own == 0 | "" | ", then draws for " +& round2(own)
+  def from = (number - 1) +& " -> " +& number +& ": "
+  cond
+  | arrival == #'none:
+      println(from +& (if handed | "cut, on the picture it was handed" | "cut") +& then_draws)
+  | ~else:
+      println(from +& "pan " +& arrival +& then_draws)
+      def page = show.arriving_page(laid)
+      def a = screen_shot(before)
+      def b = screen_shot(page)
+      // where the show's own arrival starts: the page before, whole
+      def (starts, where_starts) = block:
+        def [n, box] = apart(screen_shot(shown.snapshot(-1, 0.0)), a)
+        values(n, box)
+      when starts > 20
+      | problem("BAD PAN: the pan to slide " +& number +& " starts with the page before "
+                  +& "already changed: " +& starts +& " pixels, within " +& where_starts)
+      def across :: Int = if arrival == #'down || arrival == #'up | H | W
+      def [reach_x :: Real, reach_y :: Real] = pan_reach(arrival)
+      def mutable worst = 0
+      def mutable worst_at = 0
+      def mutable worst_box = #false
+      for (d in [0, 1, across div 2, across - 1, across]):
+        def n = d / (1.0 * across)
+        def drawn = screen_shot(show.pan_frame(before, page, arrival, n))
+        def wanted:
+          two_pages(screen_shot(before.translate(-n * reach_x, -n * reach_y)),
+                    screen_shot(page.translate((1.0 - n) * reach_x, (1.0 - n) * reach_y)),
+                    arrival, d)
+        def [apart_here, box] = apart(drawn, wanted)
+        when apart_here > worst
+        | worst := apart_here
+          worst_at := d
+          worst_box := box
+      when worst > 20
+      | problem("BAD PAN: the pan to slide " +& number +& " is not the two pages side by "
+                  +& "side: " +& worst +& " pixels are something else " +& worst_at +& " of "
+                  +& across +& " pixels across, within " +& worst_box)
+      def shared = shared_ink(a, b)
+      when shared > 0.8
+      | problem("SAME PICTURE: the pan to slide " +& number +& " carries off a picture and "
+                  +& "brings back one that is " +& math.exact(math.round(100 * shared))
+                  +& "% the same: slide " +& (number - 1) +& " was meant to hand over to it")
+  rkt.#{flush-output}()
+
+println("")
+if problems == 0
+| println("nothing wrong")
+| println(problems +& " wrong")
+  rkt.exit(1)

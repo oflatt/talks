@@ -72,8 +72,17 @@ fun show_slides(slides, ~width: w :: Real, ~height: h :: Real):
     def tag :~ Pict = plain.scale(wanted / math.max(1.0, plain.height))
     overlay(~horiz: #'right, ~vert: #'bottom,
             p, tag.pad(~right: 0.006 * p.width, ~bottom: 0.006 * p.height))
+  // A slide is the page, exactly. One that is not is still shown -- slideshow
+  // centres what it is handed, so everything on it sits off its place by half of
+  // what it is over, and a pan to it or from it is between pages of two sizes --
+  // but not in silence. `make check` looks at every frame of every slide for this;
+  // looking at a slide's size as it is built costs nothing, and says so here too.
   fun fit(v, n) :~ Pict:
     def p :: Pict = if v is_a Pict | v | Pict.from_handle(v)
+    unless math.abs(p.width - w) < 0.01 && math.abs(p.height - h) < 0.01
+    | println("slide " +& n +& " is " +& p.width +& " x " +& p.height +& ", not the "
+                +& w +& " x " +& h +& " page: it will be shown off its place",
+              ~out: Port.Output.current_error())
     def shown = if glide.slide_numbers() | numbered(p, n) | p
     shown.scale(zoom).pad(-m)
   // Numbered by position in the whole list, which is what the exporter counts

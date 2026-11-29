@@ -27,7 +27,7 @@ def axis_y = 540.0
 def month_w = axis_w / months
 fun month_x(m :: Real) :: Real: axis_x + m * month_w
 def ink = draw.Color(70, 70, 70)
-def faint = draw.Color(130, 130, 130)
+def faint = draw.Color(100, 100, 100)
 
 // the line itself, with a tick a month and a taller one where a year begins
 def axis:

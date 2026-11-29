@@ -17,6 +17,8 @@ import:
   "egraph.rhm" open
   "eggmath.rhm" open
   "intro_example.rhm" open
+  "slidehelpers/write.rhm".settled
+  "slidehelpers/write.rhm".lerp
   pict as pc
   draw
 
@@ -56,10 +58,14 @@ def between :~ Map:
   dropped_layout({ #'eq_a: [1080.0, 170.0], #'eq_in: [600.0, 500.0],
                    #'eq_mid: [1080.0, 500.0], #'eq_out: [1560.0, 500.0] })
 
-// An `Eq` or a `UF` term.
+// An `Eq` or a `UF` term: whole, or as its box and the name in it.
 fun link_node(label :: String) :: pc.Pict:
   graph_node(~width: 96.0, ~height: 80.0, ~adj: "30640", ~line: equality_hex,
              ~line_width: 4.0, ~label: node_label(label, ~size: 40.0))
+fun link_box() :: pc.Pict:
+  graph_node(~width: 96.0, ~height: 80.0, ~adj: "30640", ~line: equality_hex,
+             ~line_width: 4.0)
+fun link_name(label :: String) :: pc.Pict: node_label(label, ~size: 40.0)
 // a term that leads its class, filled gold
 fun leader_node(label :: String, ~leaf: leaf :: Boolean = #false) :: pc.Pict:
   graph_node(~width: (if leaf | 88.0 | 124.0), ~height: 88.0, ~adj: "30640",
@@ -117,12 +123,14 @@ fun slide_eq_terms():
   // the program, as the first example left it, and smaller in the corner
   def prog :~ Map = intro_program
   def full_program :~ Map = prog[#'insert] ++ prog[#'rule1] ++ prog[#'rule2] ++ prog[#'schedule]
-  def corner_scale = 0.72
+  def corner_scale = 0.7
+  def [from_x :: Real, from_y :: Real] = intro_origin
   def corner_program:
     for values(m :~ Map = {}) (key in full_program.keys()):
       def [p :: pc.Pict, x :: Real, y :: Real] = full_program[key]
-      m ++ { key: [p.scale(corner_scale), 60.0 + (x - 70.0) * corner_scale,
-                   70.0 + (y - 300.0) * corner_scale] }
+      // clear of the section's header, whose lit disc stands over the first word
+      m ++ { key: [p.scale(corner_scale), 60.0 + (x - from_x) * corner_scale,
+                   86.0 + (y - from_y) * corner_scale] }
 
   // the pieces of each stage
   def start = Frame(~picts: full_program ++ placed(g[#'folded], nodes), ~edges: op_edges ++ all_dashed)
@@ -138,10 +146,22 @@ fun slide_eq_terms():
               ~content: prose([["Eq terms are inefficient", #'bold]]))
   def said = { #'explicit: [explicit, 0.0, 0.0, band_callout] }
   def said_twice = said ++ { #'poor: [poor, 0.0, 0.0, band_callout] }
+  // An `Eq` term is two pieces here, its box and the name in it, and each is one
+  // picture the whole slide through. The press that makes the terms union-find
+  // links then changes four names and nothing else. As one picture a term was
+  // unwritten and written again, box and all, and half way through the press the
+  // four of them were gone.
+  def boxes :~ Map:
+    for values(m :~ Map = {}) (l :~ List in links): m ++ { l[0]: link_box() }
+  fun names_saying(label :: String) :: Map:
+    for values(m :~ Map = {}) (l :~ List in links): m ++ { l[0]: link_name(label) }
+  def names :~ Map = { "Eq": names_saying("Eq"), "UF": names_saying("UF") }
   fun eq_nodes(n :: Int, label :: String) :: Map:
     for values(m :~ Map = {}) (l :~ List in links.take(n)):
       def [cx, cy] = between[l[0]]
-      m ++ { l[0]: centred(link_node(label), cx, cy) }
+      def name :~ pc.Pict = (names[label] :~ Map)[l[0]]
+      m ++ { l[0]: centred(boxes[l[0]], cx, cy),
+             [#'name, l[0]]: centred(name, cx, cy) ++ [band_nodes + 1] }
   fun eq_edges(n :: Int) :: List:
     List.append(& for List (l in links.take(n)): arrows_of(l))
       ++ (for List (l in links.drop(n)): dashed_of(l))
@@ -153,8 +173,8 @@ fun slide_eq_terms():
   def led:
     nodes ++ { #'a: leader_node("a", ~leaf: #true), #'mul_in: leader_node("Mul") }
   def uf_nodes = eq_nodes(4, "UF")
-  magic_slide(
-    page,
+  def wire = link_wire(~operands: operand_grey)
+  def frames :~ List:
     [start,
      // the program steps aside, and the graph makes room
      Frame(~picts: apart, ~edges: op_edges ++ all_dashed),
@@ -164,6 +184,27 @@ fun slide_eq_terms():
           Frame(~picts: corner_program ++ placed(spread_here, led) ++ said_twice ++ uf_nodes,
                 ~edges: op_edges ++ eq_edges(4)),
           Frame(~picts: corner_program ++ placed(spread_here, led) ++ said_twice ++ uf_nodes,
-                ~edges: op_edges ++ spread_links)],
-    ~wire: link_wire(~operands: operand_grey),
-    ~extent_of: fun (i): if i == 1 | 1.5 | 1.0)
+                ~edges: op_edges ++ spread_links)]
+  // The program steps aside as one picture getting smaller. A press of the ordinary
+  // kind has two pictures of it, a large one and a small one, and fades the one into
+  // the other as it carries them across: for a second and a half every line of the
+  // program is there twice, an inch apart. Here each line is drawn once, at the size
+  // and the place it has got to, and the graph spreads out over it as it would.
+  def aside:
+    def graph_from = Frame(~picts: placed(g[#'folded], nodes), ~edges: op_edges ++ all_dashed)
+    def graph_to = Frame(~picts: placed(spread_here, nodes), ~edges: op_edges ++ all_dashed)
+    pc.animate(~extent: 1.5,
+               fun (t):
+                 def k = lerp(1.0, corner_scale, t)
+                 def under:
+                   for values(q :~ pc.Pict = page) (key in full_program.keys()):
+                     def [p, x :: Real, y :: Real] = full_program[key]
+                     def [_, cx :: Real, cy :: Real] = corner_program[key]
+                     def line :~ pc.Pict = settled(as_pict(p))
+                     put(q, (if k == 1.0 | line | line.scale(k)), lerp(x, cx, t), lerp(y, cy, t))
+                       .refocus(q)
+                 magic_between(under, graph_from, graph_to, t, ~wire: wire))
+  pc.switch(magic_still(page, frames[0], ~wire: wire),
+            aside,
+            & for List (i in 2..frames.length()):
+                magic_press(page, frames[i - 1], frames[i], ~wire: wire))

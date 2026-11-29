@@ -4,7 +4,8 @@
 #   make show          run the talk
 #   make show SKIP=20  run it from slide 21, without building the twenty before
 #   make frames        render every epoch to frames/ as PNGs, for checking a change
-#   make check         list every press's duration and flag presses that change nothing
+#   make check         list every press and every turn between slides, and fail on anything
+#                      wrong: a press that changes nothing, ink past the page, a bad pan
 #   make test          check the reusable helpers and starter
 #   make starter       show the example to copy for a new talk
 #   make clean         drop the PDF and the compiled code

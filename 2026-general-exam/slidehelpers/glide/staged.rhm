@@ -52,7 +52,10 @@ export:
   do_staged_slide           // the function behind the macro, for a show that loops
   transition_in             // the arrival a pict names for itself; see below
   arrive                    // what a transition ends with; see below
+  pan_transition            // the pan itself, for a check that draws it
+  pan_frame                 // one picture of it
   arriving_page
+  rehearse                  // the show short of the screen; see below
   dead_beats                // advances that change nothing; see below
   set_start_from
   set_transitions
@@ -243,21 +246,35 @@ fun arriving_page(next :: Pict) :~ StaticPict:
   | next.snapshot(0, 0)
   | next.snapshot(-1, 0)
 
+// The picture a pan shows `n` of the way through it: the page before gone that
+// far off its edge, and the page coming on that far in from the other. A function
+// of its own so that `make check` can draw the very picture the show draws, at a
+// place of its choosing, and hold it against the two pages laid side by side.
+fun pan_frame(prev :: StaticPict, page :: StaticPict, dir, n :: Real) :~ Pict:
+  def w = math.max(prev.width, page.width)
+  def h = math.max(prev.height, page.height)
+  // How far a page travels to be gone is the whole page, and a slide as
+  // slideshow assembles it is only the client area: the page is that and the
+  // margin round it, which a slide shown by `show_slides` draws into as well.
+  // Moved by the client's size alone, the page coming on starts two margins
+  // over the one leaving -- hiding the bottom strip of it from the first frame
+  // of the pan, which on a white page is nothing and on a title with a logo at
+  // its foot cuts the logo in half -- and the page leaving is still two margins
+  // short of gone when the pan ends.
+  def (dx, dy) = pan_offset(dir, w + 2 * ss.margin, h + 2 * ss.margin)
+  def frame = blank(~width: w, ~height: h)
+  overlay(~horiz: #'left, ~vert: #'top,
+          frame,
+          prev.translate(-n * dx, -n * dy),
+          page.translate((1.0 - n) * dx, (1.0 - n) * dy))
+    .refocus(frame)
+
 fun pan_transition(dir):
   fun (prev :: StaticPict, next :: Pict, data :: Map):
     def page = arriving_page(next)
-    def w = math.max(prev.width, page.width)
-    def h = math.max(prev.height, page.height)
-    def (dx, dy) = pan_offset(dir, w, h)
-    def frame = blank(~width: w, ~height: h)
     def lead:
       animate(~extent: _pan_extent[0],
-              fun (n):
-                overlay(~horiz: #'left, ~vert: #'top,
-                        frame,
-                        prev.translate(-n * dx, -n * dy),
-                        page.translate((1.0 - n) * dx, (1.0 - n) * dy))
-                  .refocus(frame))
+              fun (n): pan_frame(prev, page, dir, n))
     arrive(lead, next)
 
 // The slide's logical number -- the one `--skip` wants -- drawn small in the
@@ -329,6 +346,52 @@ fun hands_over(from :: Pict, to) :: Boolean:
 // set by the slide before, when it hands over: the next slide is cut to
 def _cut_in = Array(#false)
 
+// ------------------------------------------------------------------ a dry run
+// The deck walked as the show walks it -- every slide fitted, held, and cut or
+// panned to -- with nothing put on a screen.
+//
+// A slide's own frames say nothing about the turn to it. A pan that carried the
+// pages the wrong distance once cut the title's logo in half on its way off, and
+// every frame of every slide was right. So `make check` asks for the turns and
+// looks at them, and what it looks at was decided by the code that decides it for
+// the show: `rehearse(fun (): show_slides(...))` runs that code with `slide`
+// swapped for `dry_slide` below, and hands back one turn per slide --
+//
+//   [the slide's number,
+//    how it is arrived at: the edge the page before leaves by, or #'none for a cut,
+//    whether that cut is a hand-over from the slide before,
+//    the page before as slideshow hands it to a transition (#false for the first),
+//    the slide laid on the page, before any transition,
+//    the slide as it is shown: that, with its arrival in front]
+def _dry = Array(#false)            // #false, or the turns so far
+def _page_before = Array(#false)
+
+fun rehearse(run :: Function.of_arity(0)) :~ List:
+  _dry[0] := []
+  _page_before[0] := #false
+  run()
+  def turns :~ List = _dry[0]
+  _dry[0] := #false
+  turns
+
+// What slideshow's `slide` does with a page, short of showing it: lays it on the
+// client area, runs the transition pending between it and the page before, and
+// keeps its last picture to hand to the next transition.
+fun dry_slide(held :: Pict, arrival, handed, ~& kws):
+  def laid :~ Pict = slide_pict(~full: #true, ~& kws, held)
+  def before = _page_before[0]
+  def panned = before && arrival != #'none
+  def shown :~ Pict:
+    if panned
+    | block:
+        def (p, _) = pan_transition(arrival)(before, laid, {})
+        p
+    | laid
+  def how = if panned | arrival | #'none
+  def turn = [_current[0], how, handed, before, laid, shown]
+  _dry[0] := (_dry[0] :~ List) ++ [turn]
+  _page_before[0] := shown.snapshot(shown.duration - 1, 0)
+
 // `~next` is the slide after this one, unbuilt, for looking ahead: it is built
 // here only if this slide is shown, and the show keeps what was built.
 fun do_staged_slide(make, ~title: ttl = #false, ~transition: tr = #false,
@@ -344,12 +407,13 @@ fun do_staged_slide(make, ~title: ttl = #false, ~transition: tr = #false,
     // suits a predecessor that animates itself out. A slide the one before it
     // hands over to is cut to whatever it asked for: a pan would carry a picture
     // away and bring the same picture back.
+    def handed = _cut_in[0]
     def arrival:
-      if _cut_in[0] | #'none | (tr || transition_in(content) || _default_transition[0])
+      if handed | #'none | (tr || transition_in(content) || _default_transition[0])
     _cut_in[0] := #false
     // the first slide the show puts up: the talk's first, or the one `--skip` starts on
     def opens_show = !_emitted[0]
-    when _emitted[0] && arrival != #'none
+    when _emitted[0] && arrival != #'none && !_dry[0]
     | slide_transition(pan_transition(arrival))
     _emitted[0] := #true
     // Its own title, or its number. Every epoch of one animated slide is one
@@ -434,6 +498,7 @@ fun do_staged_slide(make, ~title: ttl = #false, ~transition: tr = #false,
     // in is shown drawn when a rehearsal starts on it.
     def lead_in = !opens_show && held is_a Pict && (held :~ Pict).epoch_extent(-1) != 0
     cond
+    | _dry[0] && held is_a Pict: dry_slide(held, arrival, handed, ~& kws)
     | ttl && held is_a List: slide(& held, ~title: named, ~& kws)
     | ttl: slide(held, ~title: named, ~lead_in: lead_in, ~& kws)
     | held is_a List: slide(& held, ~name: named, ~& kws)
