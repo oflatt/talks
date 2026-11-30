@@ -399,25 +399,30 @@ This copy of the helpers has a few things the eggcc deck's does not.
   pieces that end up as a node already there -- the term's three 2s are one node
   -- which fly to it and are gone on arrival. Bubbles are drawn over the pieces
   in flight. `union_press` is the ordinary press with a copy of the rule's
-  `union` laid over it, going to where the dashed line is being drawn and fading
+  `⇒` laid over it, going to where the dashed line is being drawn and fading
   as it arrives; `~over` bows its path to whichever side is clear. Both sample
   the two frames themselves, so check them with
   `SNAPSHOT_FPS=10 SNAPSHOT_EPOCH_FROM=k SNAPSHOT_EPOCH_TO=k make frames`.
+- **A node that changes only its fill is one box changing colour.** `graph_node`
+  records how to draw itself in another fill (`refill` in its metadata), and a
+  press draws the one box part-way between the two fills. Two boxes, the new one
+  fading in over the old, drew the border's soft edge twice and it snapped back
+  on the last frame: a flash round the node. Both drawings have to share their
+  label, which `node_label` sees to by answering one picture per text and size.
 - **What a rule matched is filled in before the rule acts.** A press of its own
   moves the bar to the rule and fills the matched term or terms in the graph
   (`term_node(..., ~matched: #true)`, `running(..., ~matched: [...])`); the next
   press builds what the rule builds. For a rule that matches through an equality
   the term on the far side of the dashed line is filled in too.
-- **A rule is two lines.** What it matches, and under it, indented, the `⇒` and
-  what it does, with the matched term written out again in its `union` rather
-  than named. The term the program starts from is written at the top level, as
-  it would be in egglog, with no `run {⊤ ⇒ ...}` round it: three lines, an
-  argument of the outer call to a line (`term_lines`; one entry sets it on one
-  line). `intro_example.rhm`, `lowering.rhm` and `lean.rhm` each set the program
-  at their own size; change the notation in all three. `lowering.rhm` keeps the
-  term on one line. A query too long for its column takes a second line, set
-  deeper than the `⇒` under it (`more_indent`), so that the `⇒` still reads as the
-  start of what the rule does.
+- **A rule is one line, and `⇒` means "rewrites to".** The notation is
+  arithmetic's: operators are infix (`*`, `/`, `<<`, which are also the nodes'
+  labels) and no `union` is written (`x * 2 ⇒ x << 1`); the two rules have a
+  line's room between them. `⇒` is only for a rule that unions. A rule that does
+  not -- the lowered rules and the maintenance rules in `lowering.rhm` -- is set
+  as an inference rule: premises, a line (`rule_line`), and the conclusion under
+  it, all left-aligned. The term the program starts from is at the top level, on
+  one line. `intro_example.rhm`, `lowering.rhm` and `lean.rhm` each set the
+  program at their own size.
 - **A piece of a line set on its own** -- a `⇒`, a closing `;` -- is only as tall
   as its own face, and stands too high at the line's top. `drop_of(piece)` in
   `lowering.rhm` is how far down it goes to stand on the line's baseline;

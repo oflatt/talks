@@ -151,6 +151,21 @@ fun draws_between(a :: Frame, b :: Frame, t :: Real, appear :~ Map) :: List:
             // the same kind of bubble with other words in it: the old words are
             // taken back and the new ones written, the shell staying put
             [[entry_band(eb), appear[key], x, y, 1.0, t]]
+        | refilled_node(as_pict(ea[0]), as_pict(eb[0])):
+            // A node whose fill is all that changes: one box, its fill part of the
+            // way from the one colour to the other. Two boxes, the new one coming up
+            // over the old, draw the soft edge of the border twice, and darker for
+            // it; when the old one went at the end of the press the border snapped
+            // back to its own weight, which showed as a flash round the node.
+            def pa = as_pict(ea[0])
+            def pb = as_pict(eb[0])
+            def shown:
+              cond
+              | t <= 0.0: ea[0]
+              | t >= 1.0: eb[0]
+              | ~else: pa.metadata()[#'refill](color_between(pa.metadata()[#'fill],
+                                                             pb.metadata()[#'fill], t))
+            [[entry_band(eb), shown, x, y, 1.0, #false]]
         | restyled_node(as_pict(ea[0]), as_pict(eb[0])):
             // A node of a graph drawn again in another fill, the same size: the old
             // one stays as it was underneath and the new one comes up over it. Two
@@ -174,6 +189,17 @@ fun node_box(p :: pc.Pict) :: Boolean:
   | m.has_key(#'corner): #true
   | p.children.length() == 1: node_box(p.children[0])
   | ~else: #false
+// two drawings of one node that differ in nothing but the fill
+fun refilled_node(pa :: pc.Pict, pb :: pc.Pict) :: Boolean:
+  def ma = pa.metadata()
+  def mb = pb.metadata()
+  ma.has_key(#'refill) && mb.has_key(#'refill) && same_look(ma[#'look], mb[#'look])
+fun same_look(la :~ List, lb :~ List) :: Boolean:
+  la.length() == lb.length()
+    && (for all (va in la, vb in lb): va === vb || (!(va is_a pc.Pict) && va == vb))
+fun color_between(ca :: draw.Color, cb :: draw.Color, t :: Real) :: draw.Color:
+  fun mix(u :: Int, v :: Int) :: Int: math.exact(math.round(u + (v - u) * t))
+  draw.Color(mix(ca.red, cb.red), mix(ca.green, cb.green), mix(ca.blue, cb.blue))
 // two drawings of one node, the second the first restyled where it stands
 fun restyled_node(pa :: pc.Pict, pb :: pc.Pict) :: Boolean:
   math.abs(pa.width - pb.width) < 0.5 && math.abs(pa.height - pb.height) < 0.5

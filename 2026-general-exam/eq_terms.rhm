@@ -61,6 +61,10 @@ def between :~ Map:
   { #'eq_in: [985.0, 600.0], #'eq_a: [1155.0, 770.0],
     #'eq_out: [1360.0, 1005.0], #'eq_mid: [1725.0, 985.0] }
 
+// The term transitivity adds, for the slide to point at: the two shifts are equal,
+// though no rule said so. It stands under both, left of the lower one.
+def extra_at = [800.0, 1000.0]
+
 // An `Eq` or a `UF` term: whole, or as its box and the name in it.
 fun link_node(label :: String) :: pc.Pict:
   graph_node(~width: 96.0, ~height: 80.0, ~adj: "30640", ~line: equality_hex,
@@ -143,10 +147,33 @@ fun slide_eq_terms():
   def explicit:
     make_bubble(prose_stack([[["equality edges become", #'bold]],
                              [["explicit terms", #'bold]]]))
-  def poor:
-    make_bubble(~color: talk_red, prose([["Eq terms are inefficient", #'bold]]))
   def said = { #'explicit: [explicit, 70.0, 610.0, band_callout] }
-  def said_twice = said ++ { #'poor: [poor, 70.0, 610.0 + explicit.height + 40.0, band_callout] }
+  // Why `Eq` terms are a poor way to store it: equality is transitive, so the
+  // relation needs a term for every pair of equal terms, not only the pairs a rule
+  // made equal. One of those is drawn -- the two shifts, equal by way of the two
+  // multiplications -- and the bubble that says so points at it.
+  def [extra_x :: Real, extra_y :: Real] = extra_at
+  def extra_box = link_box()
+  def extra_name = link_name("Eq")
+  def poor:
+    bubble_at(extra_box, ~spot: [extra_x - extra_box.width / 2, extra_y - extra_box.height / 2],
+              ~body: [70.0, 610.0 + explicit.height + 40.0], ~color: talk_red,
+              ~content: prose_stack([[["Eq terms are inefficient:", #'bold]],
+                                     [["one for every equal pair", #'bold]]]))
+  def extra :~ Map:
+    { #'extra: centred(extra_box, extra_x, extra_y),
+      [#'name, #'extra]: centred(extra_name, extra_x, extra_y) ++ [band_nodes + 1],
+      #'poor: [poor, 0.0, 0.0, band_callout] }
+  def extra_edges = [[#'link, #'extra, #'shl_out], [#'link, #'extra, #'shl_in]]
+  // the term that leads the larger class, named
+  def leader:
+    def [lx :: Real, ly :: Real] = spread[#'mul_in]
+    def node = leader_node("*")
+    { #'leader:
+        [bubble_at(node, ~spot: [lx - node.width / 2, ly - node.height / 2],
+                   ~body: [lx + 60.0, ly - 175.0], ~color: draw.Color(226, 162, 0),
+                   ~content: prose([["leader term", #'bold]])),
+         0.0, 0.0, band_callout] }
   // An `Eq` term is two pieces here, its box and the name in it, and each is one
   // picture the whole slide through. The press that makes the terms union-find
   // links then changes four names and nothing else. As one picture a term was
@@ -172,7 +199,7 @@ fun slide_eq_terms():
       Frame(~picts: apart ++ said ++ eq_nodes(n, "Eq"), ~edges: op_edges ++ eq_edges(n))
   // as union-find links: the same nodes renamed, and each class's leader marked
   def led:
-    nodes ++ { #'a: leader_node("a", ~leaf: #true), #'mul_in: leader_node("Mul") }
+    nodes ++ { #'a: leader_node("a", ~leaf: #true), #'mul_in: leader_node("*") }
   def uf_nodes = eq_nodes(4, "UF")
   def wire = link_wire(~operands: operand_grey)
   def frames :~ List:
@@ -181,10 +208,15 @@ fun slide_eq_terms():
      Frame(~picts: apart, ~edges: op_edges ++ all_dashed),
      Frame(~picts: apart ++ said, ~edges: op_edges ++ all_dashed)]
       ++ turning
-      ++ [Frame(~picts: apart ++ said_twice ++ eq_nodes(4, "Eq"), ~edges: op_edges ++ eq_edges(4)),
-          Frame(~picts: corner_program ++ placed(spread, led) ++ said_twice ++ uf_nodes,
+      ++ [// the term transitivity asks for, and what is wrong with that
+          Frame(~picts: apart ++ said ++ extra ++ eq_nodes(4, "Eq"),
+                ~edges: op_edges ++ eq_edges(4) ++ extra_edges),
+          // union-find links need no such term: it goes, and the bubble with it
+          Frame(~picts: corner_program ++ placed(spread, led) ++ said ++ uf_nodes,
                 ~edges: op_edges ++ eq_edges(4)),
-          Frame(~picts: corner_program ++ placed(spread, led) ++ said_twice ++ uf_nodes,
+          Frame(~picts: corner_program ++ placed(spread, led) ++ said ++ uf_nodes ++ leader,
+                ~edges: op_edges ++ eq_edges(4)),
+          Frame(~picts: corner_program ++ placed(spread, led) ++ said ++ uf_nodes ++ leader,
                 ~edges: op_edges ++ spread_links)]
   // The program steps aside as one picture getting smaller. A press of the ordinary
   // kind has two pictures of it, a large one and a small one, and fades the one into

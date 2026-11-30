@@ -26,31 +26,24 @@ export:
 // ------------------------------------------------------------------ the program
 def prog_px = 36.0
 def prog_x = 60.0
-// The program as it was introduced, smaller: the term's three lines, and then
-// seven tops for the schedule's opening, each rule's two lines, and its close.
-def term_y = [100.0, 154.0, 208.0]
-def prog_y = [#false, 284.0, 340.0, 394.0, 468.0, 522.0, 584.0]
+// The program as it was introduced, smaller: the term's line, and then
+// tops for the schedule's opening, the two rules and its close.
+def term_y = [190.0]
+def prog_y = [#false, 266.0, 336.0, 416.0, 486.0]
 def prog_indent = 47.0
-def then_indent = 47.0
 fun eg(s :: String, ~color: color = "black") :: pc.Pict: egg(s, ~size: prog_px, ~color: color)
-def p_term = [eg("Mul("), eg("Div(Mul(\"a\", 2), 2),"), eg("2)")]
+def p_term = [eg("((a * 2) / 2) * 2")]
 def p_open = eg("saturate(run {")
-def p_rule1 = eg("Mul(x, 2)", ~color: rule1_color)
-def p_rule1_then = eg("⇒ union(Mul(x, 2), Shl(x, 1));", ~color: rule1_color)
-def p_rule2 = eg("Div(Shl(x, 1), 2)", ~color: rule2_color)
-def p_rule2_then = eg("⇒ union(Div(Shl(x, 1), 2), x)", ~color: rule2_color)
+def p_rule1 = eg("x * 2 ⇒ x << 1;", ~color: rule1_color)
+def p_rule2 = eg("(x << 1) / 2 ⇒ x", ~color: rule2_color)
 def p_close = eg("})")
-def then_x = prog_x + prog_indent + then_indent
+def rule_x = prog_x + prog_indent
 def program :~ Map:
   { #'p_term_0: [p_term[0], prog_x, term_y[0]],
-    #'p_term_1: [p_term[1], prog_x + prog_indent, term_y[1]],
-    #'p_term_2: [p_term[2], prog_x + prog_indent, term_y[2]],
     #'p_open: [p_open, prog_x, prog_y[1]],
     #'p_rule1: [p_rule1, prog_x + prog_indent, prog_y[2]],
-    #'p_rule1_then: [p_rule1_then, then_x, prog_y[3]],
-    #'p_rule2: [p_rule2, prog_x + prog_indent, prog_y[4]],
-    #'p_rule2_then: [p_rule2_then, then_x, prog_y[5]],
-    #'p_close: [p_close, prog_x, prog_y[6]] }
+    #'p_rule2: [p_rule2, prog_x + prog_indent, prog_y[3]],
+    #'p_close: [p_close, prog_x, prog_y[4]] }
 
 // ------------------------------------------------------------------ the Lean
 def lean_px = 34.0
@@ -68,12 +61,12 @@ fun lean_block(lines :~ List, ~color: color = "black") :: pc.Pict:
 def thm_1:
   lean_block(["@[egglog_rule]",
               "theorem mul_two (x : Expr) :",
-              "    Mul x 2 ≈ Shl x 1 := by simp"],
+              "    x * 2 ≈ x <<< 1 := by simp"],
              ~color: rule1_color)
 def thm_2:
   lean_block(["@[egglog_rule]",
               "theorem shl_div (x : Expr) :",
-              "    Div (Shl x 1) 2 ≈ x := by simp"],
+              "    (x <<< 1) / 2 ≈ x := by simp"],
              ~color: rule2_color)
 def call_egglog:
   lean_block(["def optimize (p : Expr) : Expr :=",
@@ -93,8 +86,7 @@ def wanted:
            code_text("    optimize p ≈ p", ~size: lean_px))
 
 // Where an arrow leaves a rule and where it lands on the rule's theorem: a speck
-// just past the end of the rule's second line, which is the line that says what
-// the rule does, and one just left of the theorem's middle line. A speck draws
+// just past the end of the rule's line, and one just left of the theorem's middle line. A speck draws
 // nothing.
 def speck_size = 8.0
 fun speck() :: pc.Pict: pc.blank(~width: speck_size, ~height: speck_size)
@@ -104,9 +96,9 @@ fun lands(block_y :: Real) :: List:
   [speck(), lean_x - 22.0 - speck_size,
    block_y + lean_leading + lean_line("x").height / 2 - speck_size / 2]
 def ends_1 :~ Map:
-  { #'from_1: leaves(then_x + p_rule1_then.width, prog_y[3], p_rule1_then), #'to_1: lands(thm_1_y) }
+  { #'from_1: leaves(rule_x + p_rule1.width, prog_y[2], p_rule1), #'to_1: lands(thm_1_y) }
 def ends_2 :~ Map:
-  { #'from_2: leaves(then_x + p_rule2_then.width, prog_y[5], p_rule2_then), #'to_2: lands(thm_2_y) }
+  { #'from_2: leaves(rule_x + p_rule2.width, prog_y[3], p_rule2), #'to_2: lands(thm_2_y) }
 
 fun lean_wire(layer :: pc.Pict, es :~ List, at :~ Map) :: pc.Pict:
   for values(q :~ pc.Pict = layer) (edge :~ List in es):

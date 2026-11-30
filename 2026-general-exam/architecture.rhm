@@ -468,6 +468,17 @@ fun slide_architecture():
     for values(acc :~ List = [], sofar :~ Map = stack.picts) (n :~ Map in notes):
       def now = sofar ++ n
       values(acc ++ [Frame(~picts: now, ~edges: stack.edges)], now)
+  // What the next slides explain: the congruence pass, pointed at from the empty
+  // side of the stack.
+  def next_up:
+    def shell :~ pc.Pict = small_pass_shells[#'cp]
+    def cy = (stack_y[1] + stack_y[2]) / 2
+    { #'next_up:
+        [bubble_at(shell, ~spot: [stack_x - small_pass_w / 2, cy - small_pass_h / 2],
+                   ~body: [70.0, cy - 150.0], ~color: talk_green,
+                   ~content: prose([["up next", #'bold]])),
+         0.0, 0.0, band_above] }
+  def last_note :~ Frame = note_frames[note_frames.length() - 1]
   def frames :~ List:
     [Frame()] ++ left_frames
       ++ [Frame(~picts: tangled), Frame(~picts: keyed),
@@ -475,6 +486,7 @@ fun slide_architecture():
           r_plain, r_tinted, r_full, r_said,
           stack]
       ++ note_frames
+      ++ [Frame(~picts: last_note.picts ++ next_up, ~edges: last_note.edges)]
   // Two of the presses do two things, and do them in turn rather than at once.
   //
   // The congruence pass arrives where the slotted pass was standing. Brought on in

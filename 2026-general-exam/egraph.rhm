@@ -68,8 +68,16 @@ fun hex_color(h :: String) :: draw.Color:
 // a Greek letter is set in the maths face, as the code sets its ωs
 fun greek_letter(s :: String) :: Boolean:
   s.length() > 0 && (Char.to_int(s[0]) >= 0x370 && Char.to_int(s[0]) <= 0x3FF)
+// One picture per label: two drawings of a node that differ in their fill then have
+// the very same label, which is how a press knows the fill is all that changed.
+def labels = MutableMap{}
 fun node_label(s :: String, ~sub: sub :: maybe(String) = #false,
                ~size: size :: Real = 40.0) :: pc.Pict:
+  def key = [s, sub, size]
+  unless labels.has_key(key)
+  | labels[key] := fresh_label(s, sub, size)
+  labels[key]
+fun fresh_label(s :: String, sub :: maybe(String), size :: Real) :: pc.Pict:
   def face = draw.Font(~in_pixels: #true, ~name: (if greek_letter(s) | math_font | node_font), ~size: size)
   def main = written_text(s, ~font: face)
   if sub
@@ -105,12 +113,22 @@ fun graph_node(~width: w :: Real, ~height: h :: Real, ~adj: adj :: String,
         target.path(path, ~dx: dx, ~dy: dy)
         target.clipping_region := was
     | #false
-  def box = written_shape(path, ~width: w, ~height: h,
-                          ~fill: if fill2 | #false | hex_color(fill),
-                          ~line: hex_color(line), ~line_width: lw, ~paint: paint)
-  // how round its corners are, as a share of the shorter side, for an arrow to aim
-  // at its border rather than at the box round it
-  (if label | pc.overlay(box, label) | box).set_metadata({ #'corner: r / math.min(w, h) })
+  fun built(fill_color) :: pc.Pict:
+    def box = written_shape(path, ~width: w, ~height: h,
+                            ~fill: if fill2 | #false | fill_color,
+                            ~line: hex_color(line), ~line_width: lw, ~paint: paint)
+    if label | pc.overlay(box, label) | box
+  // `corner` is how round its corners are, as a share of the shorter side, for an
+  // arrow to aim at its border rather than at the box round it. The rest is for a
+  // press that changes only a node's fill -- a term a rule has matched, and then has
+  // done with: `look` is everything about the node but its fill, and `refill` is the
+  // same node in another fill, so that the press can draw one box whose colour
+  // changes rather than two boxes one over the other (see `draws_between`).
+  built(hex_color(fill)).set_metadata(
+    { #'corner: r / math.min(w, h) }
+      ++ (if fill2
+          | {}
+          | { #'look: [w, h, adj, line, lw, label], #'fill: hex_color(fill), #'refill: built }))
 
 // The pointer that walks an extraction down a graph, a press per class, in the
 // blue the bubbles are drawn in. Both extraction walks use it, so a press means
