@@ -13,8 +13,9 @@ import:
 //
 //   rebuildable(~deps: [p], fun (~deps: [p]): ....)
 //
-// This is here only until that ships. The form and its expansion are the same as
-// upstream's, so when `pict` exports it, delete this file and drop the import.
+// Upstream shipped it in racket/rhombus 83c67893 with the same form and expansion,
+// but this talk keeps its own copy: `explain_replace.rhm` imports `slideshow` with
+// `except: as_rebuildable` and uses this one instead.
 export:
   as_rebuildable
 

@@ -47,6 +47,31 @@ so that two-level structure has to be preserved:
 
 The talk also uses Comic Sans MS for the deliberately-bad-slide joke.
 
+## Rhombus version this source needs
+
+The source as it stands needs Rhombus at or after commit `83c67893`
+(2026-08-19, "pict: add `as_rebuildable`"). That commit made `pict`, and
+`slideshow` through it, export an `as_rebuildable` that clashes with the talk's
+own copy in `talk/rebuildable_sugar.rhm`. `explain_replace.rhm` now imports
+`slideshow` with `except: as_rebuildable` so the talk keeps using its own
+copy. On an older Rhombus, such as the one the talk was given with (below), that
+`except` is an error ("identifier to exclude is not provided"). To build with an
+older Rhombus, drop the `except` clause.
+
+Last checked with:
+
+    Racket:   9.3.0.8-2026-09-25-8e759047ff (cs)
+              racket/racket 8e759047ff382b7b49aac2bb96c97d1fdbedf65a (2026-09-25)
+    Rhombus:  racket/rhombus fec29891a98aeed476c44355dfc90d06efc247a3 (2026-09-25)
+              "avoid matching stack trace or socce location in `check` with `~throws`"
+    pict      4826d40e021a
+    slideshow 4a50ce2a0896
+
+With these versions, all 291 pages of `make-backup-pdf.sh`'s output render, and
+they are pixel-identical to `talk-backup.pdf` except where the source changed
+after that PDF was made (`blue_fish` became `green_fish`, and the "How was this
+slideshow implemented?" slide moved ahead of the section-4 outline).
+
 ## Versions used to give this talk
 
 ### Racket
