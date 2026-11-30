@@ -95,7 +95,9 @@ fun in_prose_face(mk):
 // are one press, and the show cuts to the slide.
 fun divider(k :: Int, ~shots: shots :: maybe(List) = #false,
             ~next: next :: maybe(String) = #false,
-            ~opens: opens = #false):
+            ~opens: opens = #false,
+            // the picture `~opens` builds is one the talk has shown: it comes up whole
+            ~known: known :: Boolean = #false):
   in_prose_face(
     fun ():
       def coming:
@@ -109,6 +111,7 @@ fun divider(k :: Int, ~shots: shots :: maybe(List) = #false,
       // and what matters is which disc is lit
       def p :~ pc.Pict = outline_to_header(sections, ~at: k, ~canvas: section_canvas(),
                                            ~intro: k == 0, ~shots: shots, ~next: coming,
+                                           ~next_known: known,
                                            ~tags: section_tags)
       // with a title to write, the rise ends on the next slide's opening picture,
       // and the show sees that: the rise is the press that moves on, and the next

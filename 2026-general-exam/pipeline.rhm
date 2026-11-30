@@ -167,7 +167,8 @@ fun slide_pipeline_ideal():
 
 // -------------------------------------------------------------------------------------
 // slide_pipeline_checker: the same picture, and the question that the last section
-// answers. The bubble stands under the checker; a second press puts Lean's mark in
+// answers. First a bubble asks whether the rules are right. Then one stands under
+// the checker; a second press puts Lean's mark in
 // it, the bubble widening to the right to take it.
 def lean_mark:
   def h = 74.0
@@ -178,7 +179,13 @@ def lean_mark:
              mark)
 fun slide_pipeline_checker():
   def page = page_canvas()
-  def full = pipeline_full(page)
+  def bare = pipeline_full(page)
+  // The first question, about the rules. It has no pointer: the way from the room
+  // under the pipeline to the rules is across the bubble about binders.
+  def rules_asked:
+    { #'rules_right: [make_bubble(~color: talk_red, prose([["Are the rules correct?", #'bold]])),
+                      150.0, 916.0, band_above] }
+  def full = Frame(~picts: bare.picts ++ rules_asked, ~edges: bare.edges)
   def question = prose([["Who checks the checker?", #'bold]])
   def gap = 26.0
   def body = [1060.0, 916.0]
@@ -204,4 +211,4 @@ fun slide_pipeline_checker():
                fun (t):
                  magic_still(page, asked(smooth(clamp01(t / 0.5)), smooth(clamp01((t - 0.5) / 0.5))),
                              ~wire: steps_wire))
-  pc.switch(magic_slide(page, [full, asked(0.0, 0.0)], ~wire: steps_wire), answering)
+  pc.switch(magic_slide(page, [bare, full, asked(0.0, 0.0)], ~wire: steps_wire), answering)

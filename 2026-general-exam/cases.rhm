@@ -1,9 +1,10 @@
 #lang rhombus/and_meta
 // The three candidates for the case study, from the report's table: what each
-// would optimize, what speaks for it, and what speaks against.
+// would optimize, and what speaks for it. (The table's points against are left to
+// the talk.)
 //
-// Three columns. A column arrives as its mark, its name and its scope; then a
-// press for the point in its favour and a press for the point against.
+// Three columns under the slide's title. A column arrives as its mark, its name and
+// its scope; then a press for the point in its favour.
 
 import:
   "slidehelpers/glide/runtime.rhm" open
@@ -19,11 +20,11 @@ export:
 
 def col_mid = [330.0, 960.0, 1590.0]
 def mark_h = 190.0
-def mark_y = 90.0
-def name_y = 300.0
-def scope_y = 400.0
-def for_y = 580.0
-def against_y = 760.0
+def cases_title = "Potential case studies"
+def mark_y = 215.0
+def name_y = 425.0
+def scope_y = 525.0
+def for_y = 715.0
 
 fun mark(file :: String, w :: Real, h :: Real) :: pc.Pict:
   as_pict(image_pict(media(file), w * mark_h / h, mark_h))
@@ -44,30 +45,29 @@ fun point(rows :~ List, color) :: pc.Pict:
               pc.stack(~sep: 4.0, ~horiz: #'center,
                        & for List (s in rows): prose_text(s, ~size: 36.0, ~bold: #true)))
 
-// one candidate: `[mark, name, scope, for, against]`
+// one candidate: `[mark, name, scope, for]`
 def candidates:
   [[mark("compcert.png", 460.0, 460.0), "CompCert",
     ["arithmetic and memory", "in RTL basic blocks"],
-    ["effects in a", "verified compiler"], ["needs a Rocq", "checker"]],
+    ["effects in a", "verified compiler"]],
    [netkat_mark, "NetKAT",
     ["simplify packet-", "processing policies"],
-    ["equational theory,", "KATch benchmarks"], ["no effect-safe", "extraction"]],
+    ["equational theory,", "KATch benchmarks"]],
    [mark("image18.png", 264.568, 264.568), "Luminal",
     ["an effectful", "tensor-IR pass"],
-    ["already built", "on egglog"], ["floating-point", "semantics"]]]
+    ["already built", "on egglog"]]]
 
 fun slide_cases():
-  def page = page_canvas()
+  def page = titled(cases_title, ~at: [60.0, title_y])
   def steps:
     List.append(
-      & for List ([m :: pc.Pict, name, scope, pro, con] in candidates, i in 0..):
+      & for List ([m :: pc.Pict, name, scope, pro] in candidates, i in 0..):
           def cx = col_mid[i]
           [{ [#'mark, i]: centred_at(m, cx, mark_y),
              [#'name, i]: centred_at(prose_text(name, ~size: 60.0, ~bold: #true, ~arrive: #'pop),
                                      cx, name_y),
              [#'scope, i]: centred_at(lines_of(scope), cx, scope_y) },
-           { [#'for, i]: centred_at(point(pro, talk_green), cx, for_y) },
-           { [#'against, i]: centred_at(point(con, talk_red), cx, against_y) }])
+           { [#'for, i]: centred_at(point(pro, talk_green), cx, for_y) }])
   def (frames, _):
     for values(acc :~ List = [Frame()], sofar :~ Map = {}) (step :~ Map in steps):
       def now = sofar ++ step

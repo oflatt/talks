@@ -202,6 +202,16 @@ fun slide_eq_terms():
     nodes ++ { #'a: leader_node("a", ~leaf: #true), #'mul_in: leader_node("*") }
   def uf_nodes = eq_nodes(4, "UF")
   def wire = link_wire(~operands: operand_grey)
+  // A union-find link has a direction, from a term to its leader, and the two
+  // arrows of a `UF` term look alike. So the first one's are named: which child is
+  // the follower and which the leader. Each word is beside its arrow, in a place
+  // found clear of the other lines.
+  fun role(s :: String) :: pc.Pict:
+    prose_text(s, ~size: 28.0, ~bold: #true, ~color: equality_color, ~arrive: #'pop)
+  def follower = role("follower")
+  def roles:
+    { #'role_follower: [follower, 950.0 - follower.width, 462.0, band_callout],
+      #'role_leader: [role("leader"), 1178.0, 486.0, band_callout] }
   def frames :~ List:
     [start,
      // the program steps aside, and the graph makes room
@@ -214,9 +224,11 @@ fun slide_eq_terms():
           // union-find links need no such term: it goes, and the bubble with it
           Frame(~picts: corner_program ++ placed(spread, led) ++ said ++ uf_nodes,
                 ~edges: op_edges ++ eq_edges(4)),
-          Frame(~picts: corner_program ++ placed(spread, led) ++ said ++ uf_nodes ++ leader,
+          Frame(~picts: corner_program ++ placed(spread, led) ++ said ++ uf_nodes ++ roles,
                 ~edges: op_edges ++ eq_edges(4)),
-          Frame(~picts: corner_program ++ placed(spread, led) ++ said ++ uf_nodes ++ leader,
+          Frame(~picts: corner_program ++ placed(spread, led) ++ said ++ uf_nodes ++ roles ++ leader,
+                ~edges: op_edges ++ eq_edges(4)),
+          Frame(~picts: corner_program ++ placed(spread, led) ++ said ++ uf_nodes ++ roles ++ leader,
                 ~edges: op_edges ++ spread_links)]
   // The program steps aside as one picture getting smaller. A press of the ordinary
   // kind has two pictures of it, a large one and a small one, and fades the one into

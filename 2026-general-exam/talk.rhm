@@ -101,7 +101,8 @@ def all_slides:
    in_section(1, slide_eq_terms),
    in_section(1, slide_lowering),
    // 3 -- the proposed work: a framework for verified optimizers
-   drawn_in(divider(2, ~opens: pipeline_full_layer)),
+   // the whole pipeline is a picture the talk has shown: it comes up as one
+   drawn_in(divider(2, ~opens: pipeline_full_layer, ~known: #true)),
    in_section(2, slide_pipeline_checker),
    in_section(2, slide_lean),
    drawn_in(in_section(2, slide_cases)),

@@ -9,8 +9,9 @@
 //   a pattern             becomes a flat query that follows `UF` to leaders
 //   a rewrite             becomes a `UF` link: the union it stood for, written out,
 //                         and the rule an inference rule, premises over a line
-//   each run              is followed by saturating the maintenance rules M
-//   M                     is path compression and congruence, as ordinary rules
+//   each run              is followed by saturating the maintenance rules, in a
+//                         run of their own: path compression and congruence (and
+//                         more, not shown), as ordinary rules
 //
 // What the pass adds is in the pink of explicit equality. Then the lowered program
 // runs, and its graph grows on the right: the graph of the slide before, in the same
@@ -41,7 +42,7 @@ def px = 32.0
 def x0 = 60.0
 def indent = 50.0
 def leading = 50.0
-def top = 196.0
+def top = 150.0
 fun line_y(i :: Real) :: Real: top + i * leading
 def trace_color = draw.Color(0, 128, 116)
 def comment_color = draw.Color(125, 125, 125)
@@ -62,7 +63,7 @@ fun runs(parts :~ List) :: pc.Pict:
 def l_insert = e("((a * 2) / 2) * 2")
 def l_open = e("saturate(run {")
 def close_src = e("})")
-def close_low = runs([["};  ", "black"], ["saturate(run M)", equality_color], [")", "black"]])
+def close_low = runs([["}", "black"], [";", equality_color]])
 
 // A rule as the source writes it is one line: what it matches, `⇒`, and what that
 // rewrites to. `⇒` means "rewrites to" -- the two sides are made equal -- so it is
@@ -160,7 +161,9 @@ fun rule_at(n :: Int, r :: Rule, row :: Real, ~query: q :: Int, ~action: a :: In
 // The maintenance rules, each under a word saying which it is, and each an
 // inference rule: neither does a union. The words are over the rules and not
 // beside them: beside them they reached into the graph's half of the page.
-def m_open = runs([["M = {", equality_color]])
+// They are in the schedule itself: a second `saturate(run { ... })` after the run
+// of the program's rules, inside the outer `saturate`.
+def m_open = runs([["saturate(run {", equality_color]])
 def m_compress = runs([["UF(a, b)" ++ gap ++ "UF(b, c)" ++ gap ++ "b ≠ c", equality_color]])
 def m_compress_then = runs([["subsume(UF(a, b)), UF(a, c)", equality_color]])
 def m_congr_1:
@@ -168,34 +171,54 @@ def m_congr_1:
            ++ gap ++ "UF(d, q)", equality_color]])
 def m_congr_2 = runs([["UF(a * b, y)" ++ gap ++ "UF(c * d, z)" ++ gap ++ "y ≠ z", equality_color]])
 def m_congr_then = runs([["UF(z, y)", equality_color]])
-def m_close = runs([["}", equality_color]])
+def m_close = runs([["})", equality_color], [")", "black"]])
+// the rules not shown: a term with two leaders keeps the smaller, among others
+def m_more = runs([["…", equality_color]])
+// the record each maintenance rule leaves, as the program's two rules do
+def m_compress_trace = popped(e(", ProofTrace(3, a, b, c)", ~color: trace_color), ~weight: 0.5)
+def m_congr_trace = popped(e(", ProofTrace(4, …)", ~color: trace_color), ~weight: 0.5)
 fun remark(s :: String) :: pc.Pict:
   prose_text(s, ~size: 28.0, ~italic: #true, ~color: comment_color, ~arrive: #'pop)
-def m_x = x0 + m_open.width + 14.0
-// Room between two rules, and over the line that closes the schedule, in rows.
+def m_x = x0 + indent
+// Room between two rules, and over the line that closes the first run, in rows.
 def rule_gap = 0.5
 def close_gap = 0.2
-// The rows of M: its opening and the first word, the first rule's two rows, the
-// second word, and the three rows of the second rule. They are under the program as
-// it stands once both rules are lowered.
-def m_top = 2.0 + 2 + rule_gap + 3 + close_gap + 1.2
-def m_rows = [m_top, m_top + 1.0, m_top + 2.0, m_top + 3.2, m_top + 4.2, m_top + 5.2, m_top + 6.2]
+// The rows of the maintenance run: its opening and the first word, the first rule's
+// two rows, the second word, the three rows of the second rule, the mark for the
+// rules not shown, and its close. They are under the program as it stands once both
+// rules are lowered.
+def m_top = 2.0 + 2 + rule_gap + 3 + close_gap + 1.0
+def m_rows:
+  [m_top, m_top + 1.0, m_top + 2.0, m_top + 3.2, m_top + 4.2, m_top + 5.2, m_top + 6.2,
+   m_top + 7.2, m_top + 8.2]
 fun m_at(key, p :: pc.Pict, row :: Real) :: Map: { key: [p, m_x, line_y(row) + drop_of(p)] }
 fun m_line_at(key, w :: Real, row :: Real) :: Map:
   { key: [rule_line(w, equality_color), m_x, line_y(row) - line_rise] }
-def m_compress_at:
+// The run opened, and its close: on the row under what has been written in it so
+// far, which is the opening, the first rule, or all of it.
+def m_close_rows = [m_rows[1], m_rows[3], m_rows[8]]
+fun m_opened(stage :: Int) :: Map:
   { #'m_open: [m_open, x0, line_y(m_rows[0])],
-    #'m_compress_is: [remark("path compression"), m_x, line_y(m_rows[0]) + 5.0] }
+    #'m_close: [m_close, x0, line_y(m_close_rows[stage]) + drop_of(m_close)] }
+def m_compress_at:
+  { #'m_compress_is: [remark("path compression"), x0 + m_open.width + 24.0, line_y(m_rows[0]) + 5.0] }
     ++ m_at(#'m_compress, m_compress, m_rows[1])
     ++ m_line_at(#'m_compress_line, math.max(m_compress.width, m_compress_then.width), m_rows[2])
     ++ m_at(#'m_compress_then, m_compress_then, m_rows[2])
 def m_congr_at:
-  { #'m_congr_is: [remark("congruence"), m_x, line_y(m_rows[3]) + 5.0],
-    #'m_close: [m_close, m_x + m_congr_then.width + 20.0, line_y(m_rows[6]) + drop_of(m_close)] }
+  { #'m_congr_is: [remark("congruence"), m_x, line_y(m_rows[3]) + 5.0] }
     ++ m_at(#'m_congr_1, m_congr_1, m_rows[4])
     ++ m_at(#'m_congr_2, m_congr_2, m_rows[5])
     ++ m_line_at(#'m_congr_line, m_congr_1.width, m_rows[6])
     ++ m_at(#'m_congr_then, m_congr_then, m_rows[6])
+    ++ m_at(#'m_more, m_more, m_rows[7])
+// with the first rule's line made as long as what is now under it
+def m_traces:
+  m_line_at(#'m_compress_line, m_compress_then.width + m_compress_trace.width, m_rows[2])
+    ++ { #'m_compress_trace: [m_compress_trace, m_x + m_compress_then.width,
+                              line_y(m_rows[2]) + drop_of(m_compress_trace)],
+         #'m_congr_trace: [m_congr_trace, m_x + m_congr_then.width,
+                           line_y(m_rows[6]) + drop_of(m_congr_trace)] }
 
 // The bar behind the line that is running: as wide as the program's column.
 def bar_pad = 9.0
@@ -257,9 +280,10 @@ fun slide_lowering():
   def step_1 = program(~q1: 1, ~a1: 0, ~q2: 0, ~a2: 0, ~closed: 0)
   def step_2 = program(~q1: 1, ~a1: 1, ~q2: 0, ~a2: 0, ~closed: 0)
   def step_3 = program(~q1: 1, ~a1: 1, ~q2: 1, ~a2: 1, ~closed: 0)
-  def step_4 = program(~q1: 1, ~a1: 1, ~q2: 1, ~a2: 1, ~closed: 1)
-  def step_5 = step_4 ++ m_compress_at
-  def lowered = step_5 ++ m_congr_at
+  def lowered_program = program(~q1: 1, ~a1: 1, ~q2: 1, ~a2: 1, ~closed: 1)
+  def step_4 = lowered_program ++ m_opened(0)
+  def step_5 = lowered_program ++ m_opened(1) ++ m_compress_at
+  def lowered = lowered_program ++ m_opened(2) ++ m_compress_at ++ m_congr_at
   // A lowered rule takes more rows than the rule it was. Left to one ordinary press
   // the new lines came up in rows the lines under them were still on their way out
   // of, and the two were printed over each other. So such a press is several in
@@ -275,6 +299,12 @@ fun slide_lowering():
     def roomy = program(~q1: 1, ~a1: 1, ~q2: 0, ~a2: 0, ~closed: 0, ~room2: 2)
     def asked = program(~q1: 1, ~a1: 1, ~q2: 1, ~a2: 0, ~closed: 0, ~room2: 1)
     in_turn(turn(step_2, roomy, 0.4), turn(roomy, asked, 0.9), turn(asked, step_3, 0.8))
+  // the maintenance rules: the run's close goes down, and then the rule is written
+  def first_m = in_turn(turn(step_4, lowered_program ++ m_opened(1), 0.4),
+                        turn(lowered_program ++ m_opened(1), step_5, 0.9))
+  def second_m:
+    def roomy = lowered_program ++ m_opened(2) ++ m_compress_at
+    in_turn(turn(step_5, roomy, 0.4), turn(roomy, lowered, 0.9))
   // running it
   def term_keys = [#'a, #'two, #'mul_in, #'div, #'mul_out]
   def all_terms = term_keys ++ [#'shl_in, #'one, #'shl_out]
@@ -301,7 +331,7 @@ fun slide_lowering():
           ~edges: e_shl ++ spread_links)
   def traced:
     Frame(~picts: program(~q1: 1, ~a1: 1, ~q2: 1, ~a2: 1, ~closed: 1, ~traced: #true)
-                    ++ m_compress_at ++ m_congr_at ++ terms(all_terms) ++ every_uf,
+                    ++ m_opened(2) ++ m_compress_at ++ m_congr_at ++ m_traces ++ terms(all_terms) ++ every_uf,
           ~edges: e_shl ++ spread_links)
   magic_slide(
     page,
@@ -316,6 +346,8 @@ fun slide_lowering():
      run_1, run_2, run_3, run_4, run_5,
      // a record of each firing, for proofs
      traced],
-    ~press_of: fun (i): (i == 2 && first_link) || (i == 3 && second_rule),
+    ~press_of: fun (i):
+                 (i == 2 && first_link) || (i == 3 && second_rule) || (i == 5 && first_m)
+                   || (i == 6 && second_m),
     // the operand arrows in grey, as on the slide before: the links cross them
     ~wire: link_wire(~operands: draw.Color(120, 120, 120)))

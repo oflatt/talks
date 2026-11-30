@@ -264,6 +264,12 @@ fun outline_to_header(items :: List.of(String),
                       // outline away is the press that brings the next slide's title
                       // on, and the cut to that slide then changes nothing.
                       ~next: next :: maybe(Pict) = #false,
+                      // The picture the next slide opens with is one the talk has
+                      // shown before. Written, it comes on a piece at a time in the
+                      // order it was built, its arrows last -- which is how to
+                      // introduce a picture, and an odd way to bring one back. So it
+                      // comes up whole instead.
+                      ~next_known: next_known :: Boolean = #false,
                       ~extent: extent :: Real = 1.0) :: Pict:
   def n = items.length()
   check_sections(items, at, palette, all_shots)
@@ -425,7 +431,14 @@ fun outline_to_header(items :: List.of(String),
                 fun (t):
                   overlay(~horiz: #'left, ~vert: #'top,
                           canvas,
-                          title_w.frame(clamp01((t - rise) / (1.0 - rise))),
+                          (if next_known
+                           | block:
+                               def u = clamp01((t - rise * 0.5) / (1.0 - rise * 0.5))
+                               cond
+                               | u <= 0.0: clear
+                               | u >= 1.0: title_w.frame(1.0)
+                               | ~else: title_w.frame(1.0).alpha(u)
+                           | title_w.frame(clamp01((t - rise) / (1.0 - rise)))),
                           move.snapshot(0, clamp01(t / rise))))
   // Two presses: the list arrives -- written out the first time, flown down out of
   // the header after that, with the marker walking on -- and rests, which is the
