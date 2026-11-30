@@ -16,6 +16,7 @@ export:
   magic_still
   magic_press
   magic_slide
+  in_turn
   band_below
   band_edges
   band_nodes
@@ -415,14 +416,31 @@ fun magic_press(base :: pc.Pict, a :: Frame, b :: Frame,
   pc.animate(~extent: wanted,
              fun (t): magic_between(base, a, b, t, ~appear: appear, ~pairs: pairs, ~& kws))
 
+// Presses played as one, each after the one before and at its own pace. A press
+// that does two things which would get in each other's way -- lines make room, and
+// something is written into the room -- is those two presses in turn.
+fun in_turn(first :: pc.Pict, & more) :: pc.Pict:
+  for values(so_far :~ pc.Pict = first) (next :~ pc.Pict in more):
+    def e1 = so_far.epoch_extent(0)
+    def e2 = next.epoch_extent(0)
+    def share = e1 / (e1 + e2)
+    pc.animate(~extent: e1 + e2, ~bend: fun (x): x,
+               fun (t):
+                 if t < share
+                 | so_far.snapshot(0, t / share)
+                 | next.snapshot(0, (t - share) / (1.0 - share)))
+
 // A whole slide: the first frame, then a press to each of the rest. `~extent_of`
 // gives a press its own pace, by the index of the frame it lands on; a press it
-// says nothing for takes `~extent`.
+// says nothing for takes `~extent`. `~press_of` gives one a press built by hand, by
+// the same index, and `#false` for a press to be made the ordinary way.
 fun magic_slide(base :: pc.Pict, frames :~ List,
                 ~extent: extent :: Real = 1.0,
                 ~extent_of: extent_of :: maybe(Function.of_arity(1)) = #false,
+                ~press_of: press_of :: maybe(Function.of_arity(1)) = #false,
                 ~& kws) :: pc.Pict:
   pc.switch(magic_still(base, frames[0], ~& kws),
             & for List (i in 1..frames.length()):
-                magic_press(base, frames[i - 1], frames[i],
-                            ~extent: (extent_of && extent_of(i)) || extent, ~& kws))
+                (press_of && press_of(i))
+                  || magic_press(base, frames[i - 1], frames[i],
+                                 ~extent: (extent_of && extent_of(i)) || extent, ~& kws))

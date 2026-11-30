@@ -3,11 +3,13 @@
 // being built in.
 //
 // The slide opens on the program and the e-graph the first example ended on. The
-// program steps aside into the corner and the graph spreads out, so that there is
-// room between two equal terms. Then each dashed line becomes an `Eq` term, a node
-// like any other with the two terms as its children. `Eq` terms are a poor way to
-// store an equivalence relation, so they become `UF` terms: union-find links, each
-// from a term to the leader of its class.
+// program steps aside into the corner and the graph takes the rest of the page,
+// opened out so that there is room under each pair of equal terms. Then each dashed
+// line becomes an `Eq` term, a node like any other with the two terms as its
+// children -- so it stands under the two of them and points up at both, by the rule
+// every graph in the talk follows (see `intro_example.rhm`). `Eq` terms are a poor
+// way to store an equivalence relation, so they become `UF` terms: union-find
+// links, each from a term to the leader of its class.
 
 import:
   "slidehelpers/glide/runtime.rhm" open
@@ -26,6 +28,7 @@ export:
   slide_eq_terms
   equality_color
   spread
+  between
   spread_links
   link_wire
   link_node
@@ -37,26 +40,26 @@ def equality_hex = "FF42A1"
 def operand_grey = draw.Color(120, 120, 120)
 
 // ------------------------------------------------------------------ the layout
-// The graph with room in it. The two classes are two rows: `a` and the division on
-// top, the two multiplications and their shifts below, each row with a gap between
-// neighbours wide enough for a node. Nothing crosses.
+// The graph opened out: the first example's layout -- leaves on top, each term
+// under its operands -- with its levels further apart and room under each pair of
+// equal terms for the term that says they are equal.
+//
+// A term that relates two others has to stand under both, and two of the pairs are
+// levels apart: `a` and the division, the two multiplications. So two of the four
+// have one short arrow and one long one, and the long ones cross other lines. The
+// places below were searched for, to keep every arrow clear of every node, the
+// arrows between equal terms clear of each other but for one crossing, and none of
+// them flatter than it has to be. The operand arrows are drawn grey on these
+// slides, so that the ones they cross read as passing over them.
 def spread :~ Map:
-  { #'a: [780.0, 170.0], #'div: [1380.0, 170.0],
-    #'shl_in: [420.0, 500.0], #'mul_in: [780.0, 500.0],
-    #'mul_out: [1380.0, 500.0], #'shl_out: [1740.0, 500.0],
-    #'two: [1240.0, 380.0], #'one: [1080.0, 820.0] }
-// On this slide the graph stands lower than `spread` has it: the program in the
-// corner is then large enough to read, and clear of the arrow that climbs to `a`.
-def graph_drop = 80.0
-fun dropped_layout(layout :~ Map) :: Map:
-  for values(m :~ Map = {}) (key in layout.keys()):
-    def [x :: Real, y :: Real] = layout[key]
-    m ++ { key: [x, y + graph_drop] }
-def spread_here :~ Map = dropped_layout(spread)
-// where the node between two equal terms goes
+  { #'one: [720.0, 140.0], #'a: [1140.0, 140.0], #'two: [1730.0, 140.0],
+    #'shl_in: [940.0, 335.0], #'mul_in: [1365.0, 335.0],
+    #'div: [1260.0, 575.0],
+    #'shl_out: [940.0, 800.0], #'mul_out: [1485.0, 800.0] }
+// where the term that relates two equal terms goes: under both
 def between :~ Map:
-  dropped_layout({ #'eq_a: [1080.0, 170.0], #'eq_in: [600.0, 500.0],
-                   #'eq_mid: [1080.0, 500.0], #'eq_out: [1560.0, 500.0] })
+  { #'eq_in: [985.0, 600.0], #'eq_a: [1155.0, 770.0],
+    #'eq_out: [1360.0, 1005.0], #'eq_mid: [1725.0, 985.0] }
 
 // An `Eq` or a `UF` term: whole, or as its box and the name in it.
 fun link_node(label :: String) :: pc.Pict:
@@ -72,24 +75,26 @@ fun leader_node(label :: String, ~leaf: leaf :: Boolean = #false) :: pc.Pict:
              ~line: "000000", ~line_width: 4.0, ~fill: node_match,
              ~label: node_label(label, ~size: 44.0))
 
-// The four equalities: which dashed line each was, the node that replaces it, and
-// the two terms it joins. As a union-find link the first of the two is the term
-// and the second its leader.
+// The four equalities, in the order their dashed lines become terms: which dashed
+// line each was, the node that replaces it, and the two terms it joins. As a
+// union-find link the first of the two is the term and the second its leader. The
+// two between a shift and its multiplication go first: the term under `a` and the
+// division stands where the lower of those two dashed lines runs.
 def links:
-  [[#'eq_a, #'eq_rule2, #'div, #'a],
-   [#'eq_in, #'eq_rule1, #'shl_in, #'mul_in],
+  [[#'eq_in, #'eq_rule1, #'shl_in, #'mul_in],
    [#'eq_out, #'eq_rule1, #'shl_out, #'mul_out],
+   [#'eq_a, #'eq_rule2, #'div, #'a],
    [#'eq_mid, #'eq_congruence, #'mul_out, #'mul_in]]
 fun dashed_of([key, kind, from, to]) :: List: [kind, from, to]
 fun arrows_of([key, kind, from, to]) :: List: [[#'link, key, from], [#'link, key, to]]
 // As union-find links, every one of them points at its class's leader. Only the
-// outer shift's has to change: its leader is the inner multiplication, two terms
-// away, so its arrow goes under the row.
+// outer shift's has to change: its leader is the inner multiplication, which is
+// straight above the link.
 def spread_links:
   [[#'link, #'eq_a, #'div], [#'link, #'eq_a, #'a],
    [#'link, #'eq_in, #'shl_in], [#'link, #'eq_in, #'mul_in],
    [#'link, #'eq_mid, #'mul_out], [#'link, #'eq_mid, #'mul_in],
-   [#'link, #'eq_out, #'shl_out], [#'link_under, #'eq_out, #'mul_in]]
+   [#'link, #'eq_out, #'shl_out], [#'link, #'eq_out, #'mul_in]]
 
 // The graph's edges, with the operand arrows in grey once equality is what the
 // slide is about.
@@ -100,9 +105,6 @@ fun link_wire(~operands: operands = "black"):
       match e[0]
       | #'op: arrow(~on: q, at[e[1]], at[e[2]], ~color: operands, ~line_width: 3)
       | #'link: arrow(~on: q, at[e[1]], at[e[2]], ~color: equality_color, ~line_width: 4)
-      | #'link_under:
-          arrow(~on: q, at[e[1]], at[e[2]], ~color: equality_color, ~line_width: 4,
-                ~bend: -0.5)
       | ~else: q
 
 fun slide_eq_terms():
@@ -123,7 +125,7 @@ fun slide_eq_terms():
   // the program, as the first example left it, and smaller in the corner
   def prog :~ Map = intro_program
   def full_program :~ Map = prog[#'insert] ++ prog[#'rule1] ++ prog[#'rule2] ++ prog[#'schedule]
-  def corner_scale = 0.7
+  def corner_scale = 0.62
   def [from_x :: Real, from_y :: Real] = intro_origin
   def corner_program:
     for values(m :~ Map = {}) (key in full_program.keys()):
@@ -133,19 +135,18 @@ fun slide_eq_terms():
                    86.0 + (y - from_y) * corner_scale] }
 
   // the pieces of each stage
-  def start = Frame(~picts: full_program ++ placed(g[#'folded], nodes), ~edges: op_edges ++ all_dashed)
-  def apart = corner_program ++ placed(spread_here, nodes)
+  def start = Frame(~picts: full_program ++ placed(g[#'layout], nodes), ~edges: op_edges ++ all_dashed)
+  def apart = corner_program ++ placed(spread, nodes)
+  // What is happening, said under the program. Neither bubble points: each is about
+  // all four of the terms, and what it would point at first is a dashed line that
+  // is about to go.
   def explicit:
-    bubble_at(link_node("Eq"), ~spot: [between[#'eq_in][0] - 48.0, between[#'eq_in][1] - 40.0],
-              ~body: [80.0, 690.0 + graph_drop],
-              ~content: prose_stack([[["equality edges become", #'bold]],
-                                     [["explicit terms", #'bold]]]))
+    make_bubble(prose_stack([[["equality edges become", #'bold]],
+                             [["explicit terms", #'bold]]]))
   def poor:
-    bubble_at(link_node("Eq"), ~spot: [between[#'eq_out][0] - 48.0, between[#'eq_out][1] - 40.0],
-              ~body: [1390.0, 720.0 + graph_drop], ~color: talk_red,
-              ~content: prose([["Eq terms are inefficient", #'bold]]))
-  def said = { #'explicit: [explicit, 0.0, 0.0, band_callout] }
-  def said_twice = said ++ { #'poor: [poor, 0.0, 0.0, band_callout] }
+    make_bubble(~color: talk_red, prose([["Eq terms are inefficient", #'bold]]))
+  def said = { #'explicit: [explicit, 70.0, 610.0, band_callout] }
+  def said_twice = said ++ { #'poor: [poor, 70.0, 610.0 + explicit.height + 40.0, band_callout] }
   // An `Eq` term is two pieces here, its box and the name in it, and each is one
   // picture the whole slide through. The press that makes the terms union-find
   // links then changes four names and nothing else. As one picture a term was
@@ -181,9 +182,9 @@ fun slide_eq_terms():
      Frame(~picts: apart ++ said, ~edges: op_edges ++ all_dashed)]
       ++ turning
       ++ [Frame(~picts: apart ++ said_twice ++ eq_nodes(4, "Eq"), ~edges: op_edges ++ eq_edges(4)),
-          Frame(~picts: corner_program ++ placed(spread_here, led) ++ said_twice ++ uf_nodes,
+          Frame(~picts: corner_program ++ placed(spread, led) ++ said_twice ++ uf_nodes,
                 ~edges: op_edges ++ eq_edges(4)),
-          Frame(~picts: corner_program ++ placed(spread_here, led) ++ said_twice ++ uf_nodes,
+          Frame(~picts: corner_program ++ placed(spread, led) ++ said_twice ++ uf_nodes,
                 ~edges: op_edges ++ spread_links)]
   // The program steps aside as one picture getting smaller. A press of the ordinary
   // kind has two pictures of it, a large one and a small one, and fades the one into
@@ -191,8 +192,8 @@ fun slide_eq_terms():
   // program is there twice, an inch apart. Here each line is drawn once, at the size
   // and the place it has got to, and the graph spreads out over it as it would.
   def aside:
-    def graph_from = Frame(~picts: placed(g[#'folded], nodes), ~edges: op_edges ++ all_dashed)
-    def graph_to = Frame(~picts: placed(spread_here, nodes), ~edges: op_edges ++ all_dashed)
+    def graph_from = Frame(~picts: placed(g[#'layout], nodes), ~edges: op_edges ++ all_dashed)
+    def graph_to = Frame(~picts: placed(spread, nodes), ~edges: op_edges ++ all_dashed)
     pc.animate(~extent: 1.5,
                fun (t):
                  def k = lerp(1.0, corner_scale, t)

@@ -264,9 +264,12 @@ fun cdf_body(ks :~ List, ~sweep: sweep :: maybe(Real) = #false,
             cdf_curve(dc, dx, dy, s, (cdf_colors :~ List)[i], k),
         ~width: cdf_w, ~height: cdf_h)
 
+// `~ours` is what our own curve is called, where a deck that has not said what a
+// statewalk is calls it by the compiler's name.
 fun cdf_chart(~draw: ks :~ List = [1.0, 1.0, 1.0],
               ~sweep: sweep :: maybe(Real) = #false,
-              ~sweep_alpha: sweep_alpha :: Real = 1.0) :: pc.Pict:
+              ~sweep_alpha: sweep_alpha :: Real = 1.0,
+              ~ours: ours :: maybe(String) = #false) :: pc.Pict:
   def frame:
     pc.dc(fun (dc :: draw.DC, dx :: Real, dy :: Real):
             dc.pen := pen(plot_line, 3.0)
@@ -296,7 +299,8 @@ fun cdf_chart(~draw: ks :~ List = [1.0, 1.0, 1.0],
       def k = (ks :~ List)[i] :~ Real
       skip_when k <= 0.0
       def [secs, frac] = (anchors :~ List)[i] :~ List
-      def lab :~ pc.Pict = name_text(s[0], (cdf_colors :~ List)[i]).alpha(math.min(1.0, k * 1.6))
+      def called = if i == 0 && ours | ours | s[0]
+      def lab :~ pc.Pict = name_text(called, (cdf_colors :~ List)[i]).alpha(math.min(1.0, k * 1.6))
       put(q, lab, cdf_x + cdf_xv(secs), cdf_y + cdf_yv(frac) - lab.height / 2)
   def with_body = put(named, cdf_body(ks, ~sweep: sweep, ~sweep_alpha: sweep_alpha),
                       cdf_x, cdf_y)

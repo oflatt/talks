@@ -82,8 +82,12 @@ def ideal_words:
   robot_says(#'thinking,
              prose_stack([[["Ideal e-graph", #'bold]], [["pipeline?", #'bold]]]),
              ~sep: 14.0, ~scale: 0.62)
+// in a colour of its own: it is the slide's question, and the other bubbles are
+// answers to it
+def ideal_yellow = draw.Color(226, 162, 0)
 def ideal:
-  { #'ideal: [make_bubble(~padding: 22.0, ideal_words), 44.0, 84.0, band_above] }
+  { #'ideal: [make_bubble(~padding: 22.0, ~color: ideal_yellow, ideal_words), 44.0, 84.0,
+              band_above] }
 
 // A check mark on a white disc with a green rim: the checker has accepted the proof.
 def check_green = draw.Color(0, 150, 60)
@@ -112,9 +116,16 @@ fun scene(page :: pc.Pict) :: Map:
         bubble_on(page, c_rules, ~body: [680.0, 68.0],
                   prose_stack([[["+ expressive rules using", #'bold]],
                                [["analysis and multipatterns", #'bold]]])) }
+  // binders are a matter for the program that goes in and for the rules run over
+  // it: the bubble stands under the gap between the two and points at both
   def binders:
-    { #'binders: bubble_on(page, c_program, ~body: [470.0, 584.0],
-                           prose([["+ binders", #'bold]])) }
+    def [card, x, y] = target(c_program).take(3)
+    def [rules_card, rx, ry] = target(c_rules).take(3)
+    { #'binders: [callout_at(page.ghost(), card, ~spot: [x, y], ~body: [660.0, 650.0],
+                             ~color: talk_blue, ~padding: 20.0,
+                             ~content: prose([["+ binders", #'bold]]),
+                             ~also: [[rules_card, [rx, ry]]]),
+                  0.0, 0.0, band_above] }
   { #'rules_more: rules_more, #'binders: binders }
 
 // Everything the first slide ends on.

@@ -66,12 +66,19 @@ fun show_slides(slides, ~width: w :: Real, ~height: h :: Real):
   // fraction of the slide. Before the scale, so it scales with the slide, and
   // with `overlay` rather than a Racket `pin-over`, which would flatten a slide
   // that animates.
+  //
+  // A slide that draws itself in has an arrival in front of its first epoch, and a
+  // still laid over it is not there yet: the number came up only once the page had
+  // arrived and drawn. So for such a slide the number is given the arrival's epoch
+  // too, and is on the page as it pans in.
   fun numbered(p :~ Pict, n) :~ Pict:
     def plain :~ Pict = bold("" +& n).colorize("black")
     def wanted = math.max(8.0, 0.032 * p.height)
     def tag :~ Pict = plain.scale(wanted / math.max(1.0, plain.height))
+    def placed :~ Pict = tag.pad(~right: 0.006 * p.width, ~bottom: 0.006 * p.height)
     overlay(~horiz: #'right, ~vert: #'bottom,
-            p, tag.pad(~right: 0.006 * p.width, ~bottom: 0.006 * p.height))
+            p,
+            if p.epoch_extent(-1) == 0 | placed | placed.sustain(1).time_pad(~before: -1))
   // A slide is the page, exactly. One that is not is still shown -- slideshow
   // centres what it is handed, so everything on it sits off its place by half of
   // what it is over, and a pan to it or from it is between pages of two sizes --

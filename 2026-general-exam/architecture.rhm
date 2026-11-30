@@ -376,21 +376,29 @@ fun right_side(passes :~ List, ~tinted: tinted :: Boolean) :: Frame:
         ~edges: chain)
 
 // ------------------------------------------------------------------ the languages
-// The passes and the languages between them, large, down the left of the page.
+// The three passes down the page, an arrow from each to the next, and beside each
+// arrow the name of the language that goes along it, large. A language is not a
+// stage of the pipeline, so nothing points at its name: the arrows run from pass to
+// pass, as they do in the figure, and the names stand to their right.
 def big_ir:
   for List ([base, ext] in ir_names): ir_name(base, ext, ~size: 68.0)
-def stack_x = 500.0
-// down the page from under the section's header to as far above its foot
-def stack_y = [150.0, 420.0, 690.0, 960.0]
+def stack_x = 500.0                 // the middle of the passes, and of the arrows
+// where the names are, down the page from under the section's header to as far
+// above its foot; the passes are half way between them
+def stack_y = [165.0, 430.0, 695.0, 960.0]
+def name_dx = 44.0                  // a name starts this far right of its arrow
 def small_pass_w = 300.0
 def small_pass_h = 76.0
 def small_pass_shells :~ Map:
   { #'sp: shell(small_pass_w, small_pass_h), #'cp: shell(small_pass_w, small_pass_h),
     #'pp: shell(small_pass_w, small_pass_h) }
+fun ir_name_at(i :: Int) :: List:
+  def p :~ pc.Pict = big_ir[i]
+  [stack_x + name_dx, stack_y[i] - p.height / 2]
 fun ir_stack() :: Frame:
   def names:
     for values(m :~ Map = {}) (p :~ pc.Pict in big_ir, i in 0..):
-      m ++ { [#'ir, i]: [p, stack_x - p.width / 2, stack_y[i] - p.height / 2] }
+      m ++ { [#'ir, i]: [p, & ir_name_at(i)] }
   def passes:
     for values(m :~ Map = {}) (k in [#'sp, #'cp, #'pp], i in 0..):
       def w = prose_text(String.join(pass_names[k], " "), ~size: 32.0, ~bold: #true, ~arrive: #'pop)
@@ -398,17 +406,22 @@ fun ir_stack() :: Frame:
       m ++ { [#'shell, k]: [small_pass_shells[k], stack_x - small_pass_w / 2, cy - small_pass_h / 2,
                             band_shell],
              [#'words, k]: [w, stack_x - w.width / 2, cy - w.height / 2, band_words] }
+  // where the first arrow comes from and the last one goes: the first is the
+  // figure's own, the point above the slotted pass
+  def ends:
+    { #'src: [pc.blank(~width: 2.0, ~height: 2.0), stack_x - 1.0, stack_y[0] - 64.0],
+      #'sink: [pc.blank(~width: 2.0, ~height: 2.0), stack_x - 1.0, stack_y[3] + 72.0] }
   def edges:
-    List.append(& for List (k in [#'sp, #'cp, #'pp], i in 0..):
-                    [pass_edge([#'ir, i], [#'shell, k]), pass_edge([#'shell, k], [#'ir, i + 1])])
-  Frame(~picts: names ++ passes, ~edges: edges)
+    [pass_edge(#'src, [#'shell, #'sp]), pass_edge([#'shell, #'sp], [#'shell, #'cp]),
+     pass_edge([#'shell, #'cp], [#'shell, #'pp]), pass_edge([#'shell, #'pp], #'sink)]
+  Frame(~picts: names ++ passes ++ ends, ~edges: edges)
 
 // what each language is, beside its name
 fun ir_note(i :: Int, lines :~ List) :: Map:
   def p :~ pc.Pict = big_ir[i]
   { [#'ir_note, i]:
-      [bubble_at(p, ~spot: [stack_x - p.width / 2, stack_y[i] - p.height / 2],
-                 ~body: [960.0, stack_y[i] - (if lines.length() > 1 | 66.0 | 44.0)],
+      [bubble_at(p, ~spot: ir_name_at(i),
+                 ~body: [1040.0, stack_y[i] - (if lines.length() > 1 | 66.0 | 44.0)],
                  ~content: prose_stack(for List (s in lines): [[s, #'bold]])),
        0.0, 0.0, band_above] }
 
@@ -490,15 +503,6 @@ fun slide_architecture():
     Frame(~picts: picts, ~edges: edges)
   fun press(a :: Frame, b :: Frame, ~extent: extent :: Real = 1.0) :: pc.Pict:
     magic_press(page, a, b, ~extent: extent, ~wire: arch_wire)
-  fun in_turn(first :: pc.Pict, second :: pc.Pict) :: pc.Pict:
-    def e1 = first.epoch_extent(0)
-    def e2 = second.epoch_extent(0)
-    def share = e1 / (e1 + e2)
-    pc.animate(~extent: e1 + e2, ~bend: fun (x): x,
-               fun (t):
-                 if t < share
-                 | first.snapshot(0, t / share)
-                 | second.snapshot(0, (t - share) / (1.0 - share)))
   pc.switch(magic_still(page, frames[0], ~wire: arch_wire),
             & for List (i in 1..frames.length()):
                 def a :~ Frame = frames[i - 1]

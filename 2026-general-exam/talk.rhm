@@ -87,8 +87,10 @@ def all_slides:
    // the divider writes the program as its outline goes up, and the show cuts
    drawn_in(divider(0, ~opens: fun (): update_code_layer(~lift: update_lift))),
    in_section(0, reused(fun (): slide_update_story(~opened: #true), ~lift: update_lift)),
-   drawn_in(in_section(0, reused(fun (): slide_41(~bridge: #true)))),
-   in_section(0, reused(slide_cdf, ~lift: 30.0)),
+   drawn_in(in_section(0, reused(fun (): slide_41(~catch: #false)))),
+   // the curve that is ours called by the compiler's name: nothing here has said
+   // what a statewalk is
+   in_section(0, reused(fun (): slide_cdf(~ours: "eggcc"), ~lift: 30.0)),
    in_section(0, reused(slide_perf, ~lift: 30.0)),
    // 2 -- extensions via compilation
    // the divider writes the pipeline as its outline goes up, and the show cuts

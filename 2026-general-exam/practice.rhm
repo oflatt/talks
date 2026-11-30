@@ -8,8 +8,10 @@
 // it points at: proofs, analysis and effects between the two rows, each under or
 // over its tools, and binding under the bottom row.
 //
-//   top:     Herbie    Intel   Lean    Halide    Numba      ...and more
-//   bottom:  Certora   SQL     CAD     Luminal   MLIR       Cranelift
+//   top:     Herbie    Intel   Lean    Halide    Numba      Cranelift
+//   bottom:  Certora   SQL     CAD     Luminal   MLIR       ...and more
+//
+// "...and more" is the last thing in the grid, bottom right, where a list ends.
 
 import:
   "slidehelpers/glide/runtime.rhm" open
@@ -81,11 +83,11 @@ def tiles :~ Map:
     #'luminal: tile(1, 3, fitted("image18.png", 264.568, 264.568), ["ML Kernels"],
                     ~note: "(Luminal)"),
     #'mlir: tile(1, 4, fitted("image20.png", 633.867, 253.547), ["DSL Optimizations"]),
-    #'cranelift: tile(1, 5, fitted("image16.png", 404.626, 232.136), ["WASM"],
+    #'cranelift: tile(0, 5, fitted("image16.png", 404.626, 232.136), ["WASM"],
                       ~note: "(Cranelift)") }
 def reading_order:
-  [#'herbie, #'intel, #'lean, #'halide, #'numba,
-   #'certora, #'sql, #'cad, #'luminal, #'mlir, #'cranelift]
+  [#'herbie, #'intel, #'lean, #'halide, #'numba, #'cranelift,
+   #'certora, #'sql, #'cad, #'luminal, #'mlir]
 
 // A stage: its pieces on a transparent layer, each at its place on the slide.
 fun layer(pieces :: List) :: pc.Pict:
@@ -122,7 +124,7 @@ fun slide_practice():
     layer(List.append(& for List (key in reading_order): (tiles[key] :~ Tile).pieces))
   def more:
     def word = prose_text("…and more!", ~size: 44.0, ~arrive: #'pop)
-    layer([[word, slot_mid(5) - word.width / 2, box_top[0] + (box_h - word.height) / 2]])
+    layer([[word, slot_mid(5) - word.width / 2, box_top[1] + (box_h - word.height) / 2]])
   // what they have in common, over the whole grid
   def all_need:
     def b = make_bubble(~color: talk_red, ~padding: 26.0,
@@ -134,11 +136,11 @@ fun slide_practice():
     pointing([#'herbie, #'intel, #'lean], ["Require proof production"],
              ~cx: 440.0, ~y: 452.0)
   def effects:
-    pointing([#'numba, #'luminal, #'mlir, #'cranelift], ["Effectful programs"],
+    pointing([#'numba, #'cranelift, #'luminal, #'mlir], ["Effectful programs"],
              ~cx: 1530.0, ~y: 452.0)
   def binding:
-    pointing([#'sql, #'cad, #'luminal, #'mlir, #'cranelift], ["Programs with binding"],
-             ~cx: slot_mid(3), ~y: 932.0)
+    pointing([#'sql, #'cad, #'luminal, #'mlir], ["Programs with binding"],
+             ~cx: (slot_mid(1) + slot_mid(4)) / 2, ~y: 932.0)
   def analysis:
     pointing([#'halide, #'luminal], ["Rewrites require analysis", "and multipatterns"],
              ~cx: 1010.0, ~y: 430.0)

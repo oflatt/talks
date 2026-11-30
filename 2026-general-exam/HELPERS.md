@@ -164,8 +164,14 @@ For a picture of boxes and arrows, describe each press's *scene* and let
 ```rhombus
 Frame(~picts: { key: [pict, x, y] or [pict, x, y, band] }, ~edges: [[kind, from_key, to_key], ...])
 magic_slide(page, [Frame(), frame_1, frame_2, ...], ~wire: my_wire, ~edge_band: band_wires,
-            ~extent: 1.0, ~extent_of: fun (i): if i in quick | 0.4 | 1.0)
+            ~extent: 1.0, ~extent_of: fun (i): if i in quick | 0.4 | 1.0,
+            ~press_of: fun (i): i == 3 && a_press_built_by_hand)
 ```
+
+`~press_of` swaps one press for a picture of your own, by the index of the frame it
+lands on; it has to start on the frame before and end on that frame, which
+`make check` holds it to (`JUMP`). `in_turn(press, press, ...)` plays presses as
+one, each after the one before.
 
 - A key in both frames is *the same thing*: it moves from the one place to the
   other. Drawn differently in the two, it cross-fades in place (a node turning
@@ -368,23 +374,50 @@ This copy of the helpers has a few things the eggcc deck's does not.
 - **One pict, one place.** An edge finds its endpoints by pict, so two frame keys
   must not share one (`Find.in: pict location is ambiguous`). Build a pict per key,
   once, at module level, so that a key also keeps its pict from press to press.
+- **Data flows down the page.** In every graph of terms in this deck a term's
+  operands are above it and its arrows point up at them. No arrow points down, and
+  none sideways. The leaves are the top row and the whole program is at the foot.
+  A dashed line between two equal terms goes wherever the two happen to be, since
+  equality is not a dependency. A term that stands for an equality -- an `Eq` or a
+  `UF` -- is a term like any other, under the two it relates. The rule is stated
+  at the top of "the graph" in `intro_example.rhm`, whose `layout` the later
+  slides share. With operands above, a term and something equal to it can be
+  levels apart, and no layout keeps every line clear of every other; the layout
+  there says which lines cross and why those.
+- **A graph has one layout for the whole slide.** A node lands in the place it
+  keeps, with a place waiting for every node a later press adds. Nothing is
+  rearranged on a press that is about something else.
 - **Pieces of a program becoming a graph** (`intro_example.rhm`). `egg_segs` sets
   a line in named pieces and `egg_seg_at` says where a piece stands, so a press can
   send a copy of it somewhere. `fly_press(page, a, b, flights, ~merges:)` is the
   press that inserts a term, drawn by hand the way the eggcc talk's first example
-  is: a copy of each piece leaves along its line, the node it becomes comes up
-  round it once the pieces have drawn apart, and the arrows are drawn as they
-  land. `~merges` is pieces that end up as a node already there -- the term's
-  three 2s are one node -- which fly to it and are gone on arrival. Bubbles are
-  drawn over the pieces in flight; `~leave` and `~land` bend a path round what is
-  in its way. `union_press` is the ordinary press with a copy of the rule's
+  is: a copy of each piece leaves its line and the node it becomes comes up round
+  it once the pieces have drawn apart. The arrows are drawn in the first moments
+  of the press, between the pieces where they then are or from a piece to a node
+  already standing, and go over with them; what an arrow is aimed at is a box
+  round the piece that grows from the piece's size to the node's. `~merges` is
+  pieces that end up as a node already there -- the term's three 2s are one node
+  -- which fly to it and are gone on arrival. Bubbles are drawn over the pieces
+  in flight. `union_press` is the ordinary press with a copy of the rule's
   `union` laid over it, going to where the dashed line is being drawn and fading
-  as it arrives. Both sample the two frames themselves, so check them with
+  as it arrives; `~over` bows its path to whichever side is clear. Both sample
+  the two frames themselves, so check them with
   `SNAPSHOT_FPS=10 SNAPSHOT_EPOCH_FROM=k SNAPSHOT_EPOCH_TO=k make frames`.
+- **What a rule matched is filled in before the rule acts.** A press of its own
+  moves the bar to the rule and fills the matched term or terms in the graph
+  (`term_node(..., ~matched: #true)`, `running(..., ~matched: [...])`); the next
+  press builds what the rule builds. For a rule that matches through an equality
+  the term on the far side of the dashed line is filled in too.
 - **A rule is two lines.** What it matches, and under it, indented, the `⇒` and
   what it does, with the matched term written out again in its `union` rather
-  than named. `intro_example.rhm`, `lowering.rhm` and `lean.rhm` each set the
-  program at their own size; change the notation in all three.
+  than named. The term the program starts from is written at the top level, as
+  it would be in egglog, with no `run {⊤ ⇒ ...}` round it: three lines, an
+  argument of the outer call to a line (`term_lines`; one entry sets it on one
+  line). `intro_example.rhm`, `lowering.rhm` and `lean.rhm` each set the program
+  at their own size; change the notation in all three. `lowering.rhm` keeps the
+  term on one line. A query too long for its column takes a second line, set
+  deeper than the `⇒` under it (`more_indent`), so that the `⇒` still reads as the
+  start of what the rule does.
 - **A piece of a line set on its own** -- a `⇒`, a closing `;` -- is only as tall
   as its own face, and stands too high at the line's top. `drop_of(piece)` in
   `lowering.rhm` is how far down it goes to stand on the line's baseline;
@@ -403,13 +436,34 @@ This copy of the helpers has a few things the eggcc deck's does not.
 - **A press that does two things does them in turn.** A press of the ordinary kind
   moves, fades and writes everything at once, which is wrong when a thing arrives
   where another is leaving. Give it a frame for half way and play two presses as
-  one: `in_turn(press(a, mid), press(mid, b))` in `architecture.rhm`, where the
-  slotted pass moves up before the congruence pass is written into the room it
-  left, and where the figure is let go of before the passes cross the page.
-- **Nodes that would cross go one after another.** `fold_press` in
-  `intro_example.rhm` gives each node a time to set off (`~sets_off`) and sends
-  the one that has to change sides round the outside (`~rounds`). Moved together
-  in straight lines, two nodes that swap places are one box half way.
+  one: `in_turn(press(a, mid), press(mid, b))` (`slidehelpers/magicmove.rhm`). In
+  `architecture.rhm` the slotted pass moves up before the congruence pass is
+  written into the room it left, and the figure is let go of before the passes
+  cross the page. In `lowering.rhm` the second rule's query grows a line
+  (`second_rule`): the lines under it go down a row, then the query is written,
+  then the union becomes a link -- as one press the new line came up in the row
+  the `⇒` line was still leaving, and the two were printed over each other.
+- **A program beside its graph is two columns, and neither moves**
+  (`lowering.rhm`). The program is as wide as its widest line and no wider: a
+  long query wraps, and the word saying which maintenance rule is which is over
+  the rule rather than beside it. The bar behind the running line is the width of
+  that column. The graph is the one of the slide before put through `graph_at`,
+  which is `spread` and `between` from `eq_terms.rhm` at a smaller scale, so that
+  the two slides show one shape.
+- **A program edited in steps** (`example_program.rhm`). Every piece that moves
+  on its own -- a call, a variable's name, the `n = ` that a hoisted expression
+  leaves behind -- is a pict of its own at a column of the code grid (`at(col,
+  line)`), so a press can rename one variable or lift one expression and leave
+  the rest of the line where it is. The size is a whole point with a whole
+  number of pixels to a letter (`code_px`), or pieces set side by side show gaps.
+  The copy is drawn coming down from over the original (`coming_down`), and the
+  hoist is drawn by hand too (`going_up`): the lines open, the two sums rise and
+  go across into one.
+- **The slide number is there as the slide arrives.** `numbered` in
+  `slidehelpers/glide/show.rhm` lays the number over the slide; a still laid over
+  a pict that has an arrival is not in the arrival unless it is given that epoch
+  too (`.sustain(1).time_pad(~before: -1)`), and without it the number popped in
+  once the page had drawn.
 - **A thing that changes size is drawn once, at the size it has got to.** Two
   frames that hold a large program and a small one cross-fade them, and every
   line is there twice for the length of the press. `aside` in `eq_terms.rhm`

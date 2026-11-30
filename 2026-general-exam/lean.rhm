@@ -26,14 +26,14 @@ export:
 // ------------------------------------------------------------------ the program
 def prog_px = 36.0
 def prog_x = 60.0
-// The program as it was introduced, smaller: seven lines, a rule being two. The two
-// rules stand level with the gap between the two theorems, so that the arrows from
-// them fan out, one up and one down.
-def prog_y = [130.0, 208.0, 267.0, 322.0, 400.0, 455.0, 518.0]
+// The program as it was introduced, smaller: the term's three lines, and then
+// seven tops for the schedule's opening, each rule's two lines, and its close.
+def term_y = [100.0, 154.0, 208.0]
+def prog_y = [#false, 284.0, 340.0, 394.0, 468.0, 522.0, 584.0]
 def prog_indent = 47.0
 def then_indent = 47.0
 fun eg(s :: String, ~color: color = "black") :: pc.Pict: egg(s, ~size: prog_px, ~color: color)
-def p_insert = eg("run {⊤ ⇒ Mul(Div(Mul(\"a\", 2), 2), 2)};")
+def p_term = [eg("Mul("), eg("Div(Mul(\"a\", 2), 2),"), eg("2)")]
 def p_open = eg("saturate(run {")
 def p_rule1 = eg("Mul(x, 2)", ~color: rule1_color)
 def p_rule1_then = eg("⇒ union(Mul(x, 2), Shl(x, 1));", ~color: rule1_color)
@@ -42,7 +42,9 @@ def p_rule2_then = eg("⇒ union(Div(Shl(x, 1), 2), x)", ~color: rule2_color)
 def p_close = eg("})")
 def then_x = prog_x + prog_indent + then_indent
 def program :~ Map:
-  { #'p_insert: [p_insert, prog_x, prog_y[0]],
+  { #'p_term_0: [p_term[0], prog_x, term_y[0]],
+    #'p_term_1: [p_term[1], prog_x + prog_indent, term_y[1]],
+    #'p_term_2: [p_term[2], prog_x + prog_indent, term_y[2]],
     #'p_open: [p_open, prog_x, prog_y[1]],
     #'p_rule1: [p_rule1, prog_x + prog_indent, prog_y[2]],
     #'p_rule1_then: [p_rule1_then, then_x, prog_y[3]],

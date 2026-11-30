@@ -101,10 +101,10 @@ fun slide_40():
 // Five places in the row are laid out from the start, with the three stages in the
 // middle three, so that the two that come later have their places waiting and nothing
 // that is already up has to move over.
-// `~bridge` adds one press after the bad news: the answer to it. The exam deck goes
-// from this slide straight to the measurements, without the slides that develop
-// the algorithm, so the algorithm is at least named here.
-fun slide_41(~bridge: bridge :: Boolean = #false):
+// `~catch: #false` leaves the bad news off the end. The exam deck goes from this
+// slide straight to the measurements, without the slides that develop the algorithm
+// the bad news is the reason for.
+fun slide_41(~catch: catch :: Boolean = #true):
   def page = titled(flow_title)
   def card_w = 320.0
   def card_h = 160.0
@@ -171,22 +171,6 @@ fun slide_41(~bridge: bridge :: Boolean = #false):
   def bottleneck:
     { #'bad: flow_callout(page, target(c_safe), ~body: bad_body, ~color: talk_red,
                           ~content: bad_words) }
-  // The answer, pointing at the problem it answers: its body sits over the red
-  // bubble's, in the room the title used to take.
-  def answer:
-    def words:
-      prose_stack([[["Statewalk DP:", #'bold]],
-                   [["fast when ", #'plain], ["statewalk width", #'bold],
-                    [" is small", #'plain]]])
-    def red_w = bad_words.width + 40.0
-    def red_h = bad_words.height + 40.0
-    def w = words.width + 40.0
-    def h = words.height + 40.0
-    { #'answer: flow_callout(page, [pc.blank(~width: red_w, ~height: red_h),
-                                    bad_body[0], bad_body[1]],
-                             ~body: [bad_body[0] + (red_w - w) / 2, bad_body[1] - 44.0 - h],
-                             ~color: talk_green, ~content: words) }
-
   def three = c_program ++ c_rules ++ c_extract
   def four = c_in ++ three
   def four_safe = c_in ++ c_program ++ c_rules ++ c_safe
@@ -209,12 +193,10 @@ fun slide_41(~bridge: bridge :: Boolean = #false):
            ~edges: [e_in, e_program, e_rules]),
      // the answer goes back to the IR it came from
      Frame(~picts: five ++ threading ++ algebraic ++ refine,
-           ~edges: [e_in, e_program, e_rules, e_out]),
-     // and the bad news
-     Frame(~picts: five ++ threading ++ algebraic ++ refine ++ bottleneck,
            ~edges: [e_in, e_program, e_rules, e_out])]
-      ++ (if bridge
-          | [Frame(~picts: five ++ threading ++ algebraic ++ refine ++ bottleneck ++ answer,
+      // and the bad news
+      ++ (if catch
+          | [Frame(~picts: five ++ threading ++ algebraic ++ refine ++ bottleneck,
                    ~edges: [e_in, e_program, e_rules, e_out])]
           | []),
     ~wire: steps_wire)

@@ -29,7 +29,7 @@ export:
 // together, so the gap between them is watched opening up rather than presented
 // already open. Each curve draws itself from the left, which is the extractor
 // working through the regions.
-fun slide_cdf():
+fun slide_cdf(~ours: ours :: maybe(String) = #false):
   // the chart named, over it, between the slide's title and the plot: what was
   // measured and on what
   def caption:
@@ -40,7 +40,7 @@ fun slide_cdf():
         caption, cdf_x + (cdf_w - caption.width) / 2, cdf_y - 66.0)
   fun scene(ks :~ List, ~sweep: sweep = #false, ~sweep_alpha: sweep_alpha = 1.0) :: pc.Pict:
     pc.overlay(~horiz: #'left, ~vert: #'top, page,
-               cdf_chart(~draw: ks, ~sweep: sweep, ~sweep_alpha: sweep_alpha))
+               cdf_chart(~draw: ks, ~sweep: sweep, ~sweep_alpha: sweep_alpha, ~ours: ours))
   // What the curve means, read off it once ours is up: a grey band sweeps out from
   // the left edge to the millisecond mark with the share of regions inside it
   // counting up beside its edge, and when it gets there the words for that share

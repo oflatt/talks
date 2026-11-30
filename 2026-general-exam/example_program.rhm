@@ -10,10 +10,16 @@
 // same function and `history` is known not to alias `a`. `reuse-across-append.egg`
 // in the egglog-encoding repository runs this and checks the proof.
 //
-// The program is on top and the optimized program under it, with the step between
-// them and the proof of that step beside it. Side by side they would not fit at a
-// size to be read from the back of a room: the second line is forty-eight
-// characters. Stacked, the code is as large as the page lets it be.
+// The program is on top and stays there. A copy of it comes down under it, and the
+// optimization is done to the copy a step a press: the two sums are marked, which
+// are the same sum under two names; the second is renamed to use the first's name;
+// and then both go up into a line of their own above the append, leaving a variable
+// behind. That last step moves a read of `a` over a write to `history`, which is
+// only right if the two are not the same list, and a bubble says so.
+//
+// Side by side the two boxes would not fit at a size to be read from the back of a
+// room: the second line is forty-eight characters. Stacked, the code is as large
+// as the page lets it be.
 
 import:
   "slidehelpers/glide/runtime.rhm" open
@@ -21,13 +27,24 @@ import:
   "slidehelpers/magicmove.rhm" open
   "theme.rhm" open
   "slidehelpers/write.rhm".written_shape
+  "slidehelpers/write.rhm".faded
+  "slidehelpers/write.rhm".settled
+  "slidehelpers/write.rhm".manim_smooth
+  "slidehelpers/write.rhm".smooth
+  "slidehelpers/write.rhm".clamp01
+  "slidehelpers/write.rhm".lerp
   pict as pc
   draw
 
 export:
   slide_program
 
-def code_px = 48.0
+// Thirty-five points. The copy is set a piece at a time, each at a column, and a
+// column is a character of the code face wide -- as wide as text is measured to be.
+// At a whole number of points whose character is a whole number of pixels the text
+// is also drawn that wide, and the pieces meet. At 48 pixels a character measures
+// 28.8 and is drawn 29 or 28, and there is a gap or an overlap at every join.
+def code_px = 140.0 / 3.0
 def code_leading = 74.0
 def box_pad_x = 40.0
 def box_pad_y = 32.0
@@ -82,34 +99,182 @@ fun mixed(items :~ List) :: pc.Pict:
                 | #'code: code_text(s, ~size: 36.0)
                 | ~else: prose_text(s))
 
-def proof_words:
+// what the last step needs to be right
+def needs_words:
   pc.stack(~sep: 10.0, ~horiz: #'left,
-           mixed([["by ", #'plain], ["α-renaming ", #'bold], ["y", #'code], [" to ", #'plain],
-                  ["x", #'code], [", then ", #'plain], ["read-past-append", #'bold]]),
-           mixed([["with side condition: ", #'plain], ["history", #'code],
-                  [" does not alias ", #'plain], ["a", #'code]]))
+           mixed([["need analysis result:", #'bold]]),
+           mixed([["a", #'code], [" and ", #'plain], ["history", #'code],
+                  [" do not alias", #'plain]]))
+
+// ------------------------------------------------------------------ the copy
+// The copy is set a piece at a time, each piece at a column of a line, so that a
+// press can move one. The code face is monospaced: a column is a character wide.
+def char_w = code_text("0123456789", ~size: code_px).width / 10.0
+fun piece(s :: String) :: pc.Pict: code_text(s, ~size: code_px, ~arrive: #'pop)
+def the_sum = "sum(map(lambda x: x * x, a))"
+// the pieces, each one pict for the whole slide
+def w_def = piece("def norm(a, history):")
+def w_app = piece("history.append(")
+def w_close = piece(")")
+def w_sum = piece(the_sum)
+def w_ret = piece("return ")
+// the second sum, in the pieces its variable divides it into, and the variable
+// under each of its two names
+def w_sum2 = [piece("sum(map(lambda "), piece(": "), piece(" * "), piece(", a))")]
+def w_var :~ Map:
+  { "y": [piece("y"), piece("y"), piece("y")], "x": [piece("x"), piece("x"), piece("x")] }
+def sum2_cols = [0, 16, 19, 23]          // where those pieces start, within the sum
+def var_cols = [15, 18, 22]              // and where the variable stands
+def w_n_def = piece("n = ")
+def w_n = [piece("n"), piece("n")]
+// behind a sum that is being talked about
+def bar_pad = 8.0
+fun sum_bar() :: pc.Pict:
+  faded(pc.rectangle(~width: the_sum.length() * char_w + 2 * bar_pad,
+                     ~height: w_sum.height + 2 * bar_pad, ~line: #false, ~rounded: 10.0,
+                     ~fill: draw.Color(38, 132, 235, 0.18)))
+def bars = [sum_bar(), sum_bar()]
+
+fun box_h(lines :: Real) :: Real:
+  lines * code_leading - (code_leading - w_def.height) + 2 * box_pad_y
+def boxes :~ Map: { 3: frame_box(box_w, box_h(3.0), ~radius: 14.0),
+                    4: frame_box(box_w, box_h(4.0), ~radius: 14.0) }
 
 fun slide_program():
   def page = page_canvas()
   def before = code_box(before_lines, ~width: box_w)
-  def after = code_box(after_lines, ~width: box_w)
   def arrow_w = 96.0
   def arrow_h = 150.0
-  // top to bottom: the program, the step, the result, centred as a block
+  // top to bottom: the program, the step, the copy at its tallest, centred as a block
   def gap = 34.0
-  def total = before.height + gap + arrow_h + gap + after.height
+  def total = before.height + gap + arrow_h + gap + box_h(4.0)
   def top = (slide_height - total) / 2
   def left = (slide_width - box_w) / 2
   def arrow_x = left + 150.0
   def arrow_y = top + before.height + gap
   def step = down_arrow(arrow_w, arrow_h)
-  def after_y = arrow_y + arrow_h + gap
-  def proof:
-    bubble_at(step, ~spot: [arrow_x, arrow_y], ~body: [arrow_x + arrow_w + 90.0, arrow_y + 2.0],
-              ~color: talk_green, ~padding: 22.0, ~content: proof_words)
+  def copy_y = arrow_y + arrow_h + gap
+  // where a piece of the copy goes: a column of a line of it
+  fun at(col :: Real, line :: Real) :: List:
+    [left + box_pad_x + col * char_w, copy_y + box_pad_y + line * code_leading]
+  fun entry(p, col :: Real, line :: Real) :: List: [p, & at(col, line)]
+  fun bar_entry(i :: Int, col :: Real, line :: Real) :: List:
+    def [x, y] = at(col, line)
+    [bars[i], x - bar_pad, y - bar_pad, band_below]
+  // The copy as frame entries, its box under the bars and the bars under the code.
+  // `name` is what the second sum calls its variable,
+  // `marked` whether the two sums are, and `hoisted` whether they have gone up.
+  fun copy(~name: name :: String = "y", ~marked: marked :: Boolean = #false,
+           ~hoisted: hoisted :: Boolean = #false) :: Map:
+    def vars :~ List = w_var[name]
+    def fixed = { #'w_def: entry(w_def, 0, 0) }
+    if hoisted
+    | fixed ++ { #'w_box: [boxes[4], left, copy_y, band_below - 1],
+                 #'w_n_def: entry(w_n_def, 4, 1), #'w_sum: entry(w_sum, 8, 1),
+                 #'w_app: entry(w_app, 4, 2), #'w_n_0: entry(w_n[0], 19, 2),
+                 #'w_close: entry(w_close, 20, 2),
+                 #'w_ret: entry(w_ret, 4, 3), #'w_n_1: entry(w_n[1], 11, 3),
+                 #'bar_0: bar_entry(0, 8, 1) }
+    | fixed ++ { #'w_box: [boxes[3], left, copy_y, band_below - 1],
+                 #'w_app: entry(w_app, 4, 1), #'w_sum: entry(w_sum, 19, 1),
+                 #'w_close: entry(w_close, 47, 1), #'w_ret: entry(w_ret, 4, 2) }
+        ++ (for values(m :~ Map = {}) (p in w_sum2, c in sum2_cols, i in 0..):
+              m ++ { [#'w_sum2, i]: entry(p, 11 + c, 2) })
+        ++ (for values(m :~ Map = {}) (p in vars, c in var_cols, i in 0..):
+              m ++ { [#'w_var, i]: entry(p, 11 + c, 2) })
+        ++ (if marked | { #'bar_0: bar_entry(0, 19, 1), #'bar_1: bar_entry(1, 11, 2) } | {})
+  def needs:
+    bubble_at(step, ~spot: [arrow_x, arrow_y], ~body: [arrow_x + arrow_w + 90.0, arrow_y + 6.0],
+              ~color: talk_blue, ~padding: 22.0, ~content: needs_words)
   def f_before = { #'before: [before, left, top] }
   def f_step = f_before ++ { #'step: [step, arrow_x, arrow_y] }
-  def f_after = f_step ++ { #'after: [after, left, after_y] }
-  def f_proof = f_after ++ { #'proof: [proof, 0.0, 0.0, band_above] }
-  magic_slide(page, [Frame(), Frame(~picts: f_before), Frame(~picts: f_step),
-                     Frame(~picts: f_after), Frame(~picts: f_proof)])
+  def copied = Frame(~picts: f_step ++ copy())
+  def marked = Frame(~picts: f_step ++ copy(~marked: #true))
+  def renamed = Frame(~picts: f_step ++ copy(~name: "x", ~marked: #true))
+  def hoisted = Frame(~picts: f_step ++ copy(~hoisted: #true))
+  def explained = Frame(~picts: hoisted.picts ++ { #'needs: [needs, 0.0, 0.0, band_above] })
+
+  // The copy coming down: the whole copy, as it will stand, drawn that much higher,
+  // starting exactly over the program it is a copy of. It comes up from nothing as it
+  // sets off, since two of a letter in one place are bolder than one. The arrow comes
+  // once the copy is nearly down.
+  def coming_down:
+    def base = magic_still(page, Frame(~picts: f_before))
+    def lower = magic_still(blank_slide, Frame(~picts: copy()))
+    pc.animate(~extent: 1.3, ~bend: fun (x): x,
+               fun (t):
+                 def u = manim_smooth(t)
+                 def lifting = clamp01(t / 0.1)
+                 def came = smooth(clamp01((t - 0.55) / 0.45))
+                 def with_copy:
+                   pc.overlay(~horiz: #'left, ~vert: #'top, ~dy: -(copy_y - top) * (1.0 - u),
+                              base, (if lifting >= 1.0 | lower | lower.alpha(lifting)))
+                     .refocus(base)
+                 cond
+                 | came <= 0.0: with_copy
+                 | ~else:
+                     def drawn :~ pc.Pict = settled(step)
+                     put(with_copy, (if came >= 1.0 | drawn | drawn.alpha(came)), arrow_x, arrow_y)
+                       .refocus(with_copy))
+
+  // The sums going up. First the lines under the first one move down a line and the
+  // box grows, and `n =` comes into the line that opens. Then the two sums go up
+  // into that line, to the one place, and the second is gone as it gets there: they
+  // were always one sum. Each leaves an `n` where it stood.
+  def going_up:
+    def base = magic_still(page, Frame(~picts: f_step))
+    def vars :~ List = w_var["x"]
+    def h3 = box_h(3.0)
+    def h4 = box_h(4.0)
+    pc.animate(~extent: 1.8, ~bend: fun (x): x,
+               fun (t):
+                 // the lines move down, then the sums go up, then what they leave
+                 def opened = manim_smooth(clamp01(t / 0.4))
+                 // up first and then across, so that a sum is clear of the line it
+                 // leaves before it passes over what is left in it
+                 def risen = manim_smooth(clamp01((t - 0.35) / 0.32))
+                 def across = manim_smooth(clamp01((t - 0.48) / 0.37))
+                 def named = smooth(clamp01((t - 0.3) / 0.25))
+                 def left_behind = smooth(clamp01((t - 0.6) / 0.25))
+                 def merged = smooth(clamp01((t - 0.72) / 0.18))
+                 fun seen(p, a :: Real) :: pc.Pict:
+                   def q :~ pc.Pict = settled(as_pict(p))
+                   if a >= 1.0 | q | q.alpha(a)
+                 // each thing to draw: [pict, column, line, alpha]
+                 def sum_at = [lerp(19.0, 8.0, across), lerp(1.0 + opened, 1.0, risen)]
+                 def sum2_at = [lerp(11.0, 8.0, across), lerp(2.0 + opened, 1.0, risen)]
+                 def things:
+                   [[w_def, 0.0, 0.0, 1.0],
+                    [w_app, 4.0, 1.0 + opened, 1.0],
+                    [w_close, lerp(47.0, 20.0, across), 1.0 + opened, 1.0],
+                    [w_ret, 4.0, 2.0 + opened, 1.0],
+                    [w_n_def, 4.0, 1.0, named],
+                    [w_n[0], 19.0, 2.0, left_behind],
+                    [w_n[1], 11.0, 3.0, left_behind],
+                    [w_sum, sum_at[0], sum_at[1], 1.0]]
+                     ++ (for List (p in w_sum2, c in sum2_cols):
+                           [p, sum2_at[0] + c, sum2_at[1], 1.0 - merged])
+                     ++ (for List (p in vars, c in var_cols):
+                           [p, sum2_at[0] + c, sum2_at[1], 1.0 - merged])
+                 def box = frame_box(box_w, lerp(h3, h4, opened), ~radius: 14.0)
+                 def with_box = put(base, settled(box), left, copy_y).refocus(base)
+                 // the bars under the text, the first staying with its sum
+                 def [bx, by] = at(sum_at[0], sum_at[1])
+                 def [bx2, by2] = at(sum2_at[0], sum2_at[1])
+                 def with_bars:
+                   def one = put(with_box, settled(bars[0]), bx - bar_pad, by - bar_pad).refocus(with_box)
+                   if merged >= 1.0
+                   | one
+                   | put(one, seen(bars[1], 1.0 - merged), bx2 - bar_pad, by2 - bar_pad).refocus(one)
+                 for values(q :~ pc.Pict = with_bars) ([p, col :: Real, line :: Real, a :: Real] in things):
+                   skip_when a <= 0.0
+                   def [x, y] = at(col, line)
+                   put(q, seen(p, a), x, y).refocus(q))
+
+  pc.switch(magic_still(page, Frame()),
+            magic_press(page, Frame(), Frame(~picts: f_before)),
+            coming_down,
+            magic_press(page, copied, marked),
+            magic_press(page, marked, renamed),
+            going_up,
+            magic_press(page, hoisted, explained))

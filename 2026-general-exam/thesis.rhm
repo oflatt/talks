@@ -33,16 +33,14 @@ fun slide_thesis():
   def words = pc.stack(~sep: thesis_leading, ~horiz: #'center, & rows)
   def x = (slide_width - words.width) / 2
   def y = 190.0
-  // the claim's own row, which is what the bubble points at
-  def claim :~ pc.Pict = rows[1]
-  def claim_x = (slide_width - claim.width) / 2
-  def claim_y = y + (rows[0] :~ pc.Pict).height + thesis_leading
+  // what it comes to, under the statement: a bubble that points at nothing, since
+  // it is about all of it
   def ready:
-    bubble_at(words, ~spot: [x, y], ~body: [slide_width / 2 - 330.0, y + words.height + 110.0],
-              ~color: talk_green, ~padding: 30.0,
-              ~content: prose_text("e-graphs are ready for everything", ~size: 48.0, ~bold: #true))
+    make_bubble(~color: talk_green, ~padding: 30.0,
+                prose_text("e-graphs are ready for everything", ~size: 48.0, ~bold: #true))
+  def ready_at = [(slide_width - ready.width) / 2, y + words.height + 90.0]
   magic_slide(page,
               [Frame(),
                Frame(~picts: { #'thesis: [words, x, y] }),
                Frame(~picts: { #'thesis: [words, x, y],
-                               #'ready: [ready, 0.0, 0.0, band_above] })])
+                               #'ready: [ready, ready_at[0], ready_at[1], band_above] })])
