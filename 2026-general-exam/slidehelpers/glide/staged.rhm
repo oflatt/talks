@@ -45,6 +45,7 @@ import:
   slideshow open
   draw
   lib("slideshow/main.rkt") as ss
+  lib("slideshow/play.rkt") as rkt_play
   "runtime.rhm" as glide
 
 export:
@@ -364,13 +365,14 @@ def _cut_in = Array(#false)
 //    the page before as slideshow hands it to a transition (#false for the first),
 //    the slide laid on the page, before any transition,
 //    the slide as it is shown: that, with its arrival in front]
-// How long everything takes, as a multiple of what the slides say. A press that
+// How fast the show runs, as a multiple of the speed the slides say: 1 is their own
+// times, 0.5 is half speed, everything taking twice as long. A press that
 // says one second is twenty frames, and the viewer waits a twentieth of a second
 // after drawing each: so on a machine that draws a frame in no time a press takes
 // exactly what it says, and on one that takes as long to draw a frame as to wait
 // for the next it takes twice that. A deck paced by eye on the second kind is
 // quick on the first. This stretches every press and every arrival by the one
-// factor, with as many more frames, so the show can be set to the room's machine
+// factor -- a tempo under 1 -- with as many more frames, so the show can be set to the room's machine
 // without touching a slide. The pan between slides has its own length.
 def _tempo = Array(1.0)
 fun set_tempo(k :: Real): _tempo[0] := k
@@ -380,7 +382,7 @@ fun paced(p :: Pict) :: Pict:
   | p
   | for values(q :~ Pict = p) (i in -1..p.duration):
       def e = q.epoch_extent(i)
-      if e > 0 | q.epoch_set_extent(i, e * k) | q
+      if e > 0 | q.epoch_set_extent(i, e / k) | q
 
 def _dry = Array(#false)            // #false, or the turns so far
 def _page_before = Array(#false)
@@ -516,12 +518,29 @@ fun do_staged_slide(make, ~title: ttl = #false, ~transition: tr = #false,
     // page with a stroke or two on it, until a press. So a slide that draws itself
     // in is shown drawn when a rehearsal starts on it.
     def lead_in = !opens_show && held is_a Pict && (held :~ Pict).epoch_extent(-1) != 0
+    // How many frames the arrival is, said to slideshow by its own default. A
+    // Rhombus snapshot from before October 2026 plays every arrival in that default
+    // number of frames -- ten, half a second -- however long the arrival is: a pan
+    // and a slide that writes itself in for four seconds went by in half of one.
+    // Later snapshots work the number out from the arrival and ignore the default,
+    // so setting it costs them nothing. It is twenty frames to the second, for the
+    // pan if there is one and then the slide's own arrival.
+    def panned = !opens_show && arrival != #'none
+    def arrival_time:
+      (if panned | _pan_extent[0] | 0.0)
+        + (if held is_a Pict | paced(held).epoch_extent(-1) | 0.0)
+    fun shown_with(show :: Function.of_arity(0)):
+      if arrival_time > 0
+      | parameterize { rkt_play.#{current-play-steps}:
+                         math.max(1, math.exact(math.round(20 * arrival_time))) }:
+          show()
+      | show()
     cond
     | _dry[0] && held is_a Pict: dry_slide(held, arrival, handed, ~& kws)
     | ttl && held is_a List: slide(& held, ~title: named, ~& kws)
-    | ttl: slide(paced(held), ~title: named, ~lead_in: lead_in, ~& kws)
+    | ttl: shown_with(fun (): slide(paced(held), ~title: named, ~lead_in: lead_in, ~& kws))
     | held is_a List: slide(& held, ~name: named, ~& kws)
-    | ~else: slide(paced(held), ~name: named, ~lead_in: lead_in, ~& kws)
+    | ~else: shown_with(fun (): slide(paced(held), ~name: named, ~lead_in: lead_in, ~& kws))
 
 expr.macro 'staged_slide:
               $(group_option_sequence

@@ -119,10 +119,10 @@ module main:
   // The pages move down from one slide to the next within a section, and sideways
   // when a divider brings the outline back -- each divider says so for itself.
   set_transitions(#'down)
-  // How fast the show runs: every animation takes this many times what its slide
-  // says. `make show TEMPO=1.6` to try another, 1 for the slides' own times.
-  def tempo = String.to_number(rkt.getenv("TALK_TEMPO") || "1.4")
-  set_tempo(if tempo is_a Real && tempo > 0 | tempo | 1.4)
+  // How fast the show runs, as a multiple of the speed the slides say: under 1 is
+  // slower. `make show TEMPO=0.6` to try another, 1 for the slides' own times.
+  def tempo = String.to_number(rkt.getenv("TALK_TEMPO") || "0.7")
+  set_tempo(if tempo is_a Real && tempo > 0 | tempo | 0.7)
   show_slides(all_slides, ~width: slide_width, ~height: slide_height)
 
 // The backup PDF is slideshow's own printer, one page per press -- `make`, or

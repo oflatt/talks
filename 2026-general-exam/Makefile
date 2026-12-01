@@ -3,7 +3,7 @@
 #   make               build talk.pdf: slideshow's own printer, one page per press
 #   make show          run the talk
 #   make show SKIP=20  run it from slide 21, without building the twenty before
-#   make show TEMPO=1.6  run it with every animation 1.6 times as long (1.4 if not said)
+#   make show TEMPO=0.6  run it at 0.6 of the slides' own speed (0.7 if not said; 1 is full speed)
 #   make frames        render every epoch to frames/ as PNGs, for checking a change
 #   make check         list every press and every turn between slides, and fail on anything
 #                      wrong: a press that changes nothing, ink past the page, a bad pan
