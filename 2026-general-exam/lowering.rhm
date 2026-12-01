@@ -19,8 +19,15 @@
 // terms it relates -- with the last link put there by M's congruence rule. One more
 // press adds a `ProofTrace` term to each rule's actions.
 //
-// The lowering is simplified from the paper's: it leaves out the links from a term
-// to itself, and links a union's two sides directly rather than through `min`.
+// The lowering is simplified from the paper's. Every term has a link to itself
+// from the moment it is made (`UF(e, e)`), which is what lets a query ask for the
+// leader of a term that is its own leader; the slide neither writes those inserts
+// nor draws those links. And a rewrite links the new term to the matched term's
+// leader directly, where the paper links both sides to the smaller of the two
+// (`min`). A constant in a pattern is matched like any other operand, up to
+// equality: the operand and the constant share a leader (`UF(d, y)`, `UF(2, y)`),
+// not "the operand's leader is the constant". The congruence rule says which of the
+// two classes' leaders wins by `y < z`, the paper's `y = min(y, z) ∧ y ≠ z`.
 
 import:
   "slidehelpers/glide/runtime.rhm" open
@@ -92,7 +99,9 @@ def line_rise = 5.0
 // premises stand this far apart
 def gap = "     "
 // `query` and `action` are `[source, lowered]`; a query is the lines it takes.
-class Rule(color, query :: List, action :: List, trace :: pc.Pict, last :: String):
+class Rule(color, query :: List, action :: List, trace :: pc.Pict, last :: String,
+           // the rule as the source wrote it, to stand beside the lowered rule
+           orig :: pc.Pict):
   // the rule's `⇒`, built once, so that every frame names the same picture
   field to :: pc.Pict = e(" ⇒ ", ~color: color)
   // its line, as wide as the widest thing over or under it
@@ -104,11 +113,13 @@ def rule_1:
   Rule(rule1_color,
        [[e("x * 2", ~color: rule1_color)],
         [runs([["c * d", rule1_color],
-               [gap ++ "UF(c, x)" ++ gap ++ "UF(d, 2)" ++ gap ++ "UF(c * d, t)", equality_color]])]],
+               [gap ++ "UF(c, x)" ++ gap ++ "UF(d, y)" ++ gap ++ "UF(2, y)" ++ gap ++ "UF(c * d, t)",
+                equality_color]])]],
        [e("x << 1", ~color: rule1_color),
         runs([["UF(x << 1, t)", equality_color]])],
        popped(e(", ProofTrace(1, c, d, x, t)", ~color: trace_color), ~weight: 0.5),
-       ";")
+       ";",
+       popped(e("x * 2 ⇒ x << 1", ~color: rule1_color), ~weight: 0.5))
 def rule_2:
   Rule(rule2_color,
        [[e("(x * 2) / 2", ~color: rule2_color)],
@@ -122,7 +133,10 @@ def rule_2:
        [e("x", ~color: rule2_color),
         runs([["UF(t, x)", equality_color]])],
        popped(e(", ProofTrace(2, …)", ~color: trace_color), ~weight: 0.5),
-       "")
+       "",
+       popped(e("(x * 2) / 2 ⇒ x", ~color: rule2_color), ~weight: 0.5))
+// where the rules as written stand: right of the wider of the two lowered rules
+def orig_x = x0 + indent + math.max(rule_1.line.width, rule_2.line.width) + 46.0
 // How many rows a rule takes: the lines of its query, and one more for what it
 // concludes once it is an inference rule.
 fun rule_rows(r :: Rule, q :: Int, a :: Int) :: Int: (r.query[q] :~ List).length() + a
@@ -137,7 +151,15 @@ fun rule_at(n :: Int, r :: Rule, row :: Real, ~query: q :: Int, ~action: a :: In
   def asked:
     for values(m :~ Map = {}) (l :: pc.Pict in lines, i in 0..):
       m ++ { [(if i == 0 | #'query | #'query_more), n]: [l, qx, line_y(row + i) + drop_of(l)] }
-  asked
+  // Once a rule is lowered -- its query and what it does -- the rule as it was
+  // written stands beside it, in the room between the program and the graph: the
+  // two are read side by side. Not before: half lowered, the rule still ends in its
+  // own `⇒`, and that reaches to where the copy goes.
+  def beside:
+    if q == 1 && a == 1
+    | { [#'orig, n]: [r.orig, orig_x, line_y(row) + drop_of(r.orig)] }
+    | {}
+  asked ++ beside
     ++ (if a == 0
         | // a rewrite: the arrow and the other side, on after the query's last line
           def y = line_y(row + k - 1)
@@ -170,7 +192,7 @@ def m_compress_then = runs([["subsume(UF(a, b)), UF(a, c)", equality_color]])
 def m_congr_1:
   runs([["a * b" ++ gap ++ "c * d" ++ gap ++ "UF(a, r)" ++ gap ++ "UF(c, r)" ++ gap ++ "UF(b, q)"
            ++ gap ++ "UF(d, q)", equality_color]])
-def m_congr_2 = runs([["UF(a * b, y)" ++ gap ++ "UF(c * d, z)" ++ gap ++ "y ≠ z", equality_color]])
+def m_congr_2 = runs([["UF(a * b, y)" ++ gap ++ "UF(c * d, z)" ++ gap ++ "y < z", equality_color]])
 def m_congr_then = runs([["UF(z, y)", equality_color]])
 def m_close = runs([["})", equality_color], [")", "black"]])
 // the rules not shown: a term with two leaders keeps the smaller, among others
