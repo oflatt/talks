@@ -501,7 +501,7 @@ fun slide_intro_example():
   def f_congruent = Frame(~picts: p7 ++ both_muls ++ said_congruent, ~edges: e_all)
   def space_at = [1395.0 - bubble_space.width / 2, 915.0]
   def f_space:
-    Frame(~picts: p7 ++ placed(all_keys)
+    Frame(~picts: f_congruent.picts
                     ++ { #'b_space: [bubble_space, space_at[0], space_at[1], band_callout] },
           ~edges: e_all)
 

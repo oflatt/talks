@@ -61,10 +61,15 @@ def between :~ Map:
   { #'eq_in: [985.0, 600.0], #'eq_a: [1155.0, 770.0],
     #'eq_out: [1360.0, 1005.0], #'eq_mid: [1725.0, 985.0] }
 
-// The term transitivity adds, for the slide to point at: the upper shift and the
-// whole program are equal, though nothing said so directly. It stands under both,
-// at the foot of the graph on the left.
-def extra_at = [800.0, 1000.0]
+// The terms transitivity adds: the larger class has four terms, so six pairs, and
+// only three of them were made equal by a rule or by congruence. Each of the other
+// three gets a term too -- its key, the two terms it joins, and where it stands,
+// under both. The places were searched for: every arrow clear of every node, and as
+// few crossings as there can be, which is still eight.
+def extras:
+  [[#'extra_1, #'shl_out, #'shl_in, [660.0, 900.0]],
+   [#'extra_2, #'mul_out, #'shl_in, [800.0, 930.0]],
+   [#'extra_3, #'shl_out, #'mul_in, [1320.0, 900.0]]]
 
 // An `Eq` or a `UF` term: whole, or as its box and the name in it.
 fun link_node(label :: String) :: pc.Pict:
@@ -151,22 +156,21 @@ fun slide_eq_terms():
   def said = { #'explicit: [explicit, 70.0, 610.0, band_callout] }
   // Why `Eq` terms are a poor way to store it: equality is transitive, so the
   // relation needs a term for every pair of equal terms, not only the pairs a rule
-  // made equal. One of those is drawn, the third side of a triangle: the upper shift
-  // equals a * 2, a * 2 equals the whole program, and so the upper shift equals the
-  // whole program. The bubble that says so points at it.
-  def [extra_x :: Real, extra_y :: Real] = extra_at
-  def extra_box = link_box()
-  def extra_name = link_name("Eq")
+  // made equal. All three of the missing ones are drawn, and the bubble that says so
+  // points at the nearest.
+  def [first_x :: Real, first_y :: Real] = extras[0][3]
+  def aim = link_box()
   def poor:
-    bubble_at(extra_box, ~spot: [extra_x - extra_box.width / 2, extra_y - extra_box.height / 2],
+    bubble_at(aim, ~spot: [first_x - aim.width / 2, first_y - aim.height / 2],
               ~body: [70.0, 610.0 + explicit.height + 40.0], ~color: talk_red,
               ~content: prose_stack([[["Eq terms are inefficient:", #'bold]],
                                      [["one for every equal pair", #'bold]]]))
   def extra :~ Map:
-    { #'extra: centred(extra_box, extra_x, extra_y),
-      [#'name, #'extra]: centred(extra_name, extra_x, extra_y) ++ [band_nodes + 1],
-      #'poor: [poor, 0.0, 0.0, band_callout] }
-  def extra_edges = [[#'link, #'extra, #'mul_out], [#'link, #'extra, #'shl_in]]
+    for values(m :~ Map = { #'poor: [poor, 0.0, 0.0, band_callout] }) ([key, _, _, [x, y]] in extras):
+      m ++ { key: centred(link_box(), x, y),
+             [#'name, key]: centred(link_name("Eq"), x, y) ++ [band_nodes + 1] }
+  def extra_edges:
+    List.append(& for List ([key, from, to, _] in extras): [[#'link, key, from], [#'link, key, to]])
   // the term that leads the larger class, named
   def leader:
     def [lx :: Real, ly :: Real] = spread[#'mul_in]
