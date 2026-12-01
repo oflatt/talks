@@ -2,19 +2,19 @@
 // One program that needs every extension at once: it mutates a list, binds
 // variables in lambdas, and can only be optimized given an alias fact.
 //
-//   def norm(a, history):
-//       history.append(sum(map(lambda x: x * x, a)))
-//       return sum(map(lambda y: y * y, a))
+//   def norm(v, history):
+//       history.append(sum(map(lambda x: x * x, v)))
+//       return sum(map(lambda y: y * y, v))
 //
 // The second sum can reuse the first when the two lambdas are recognized as the
-// same function and `history` is known not to alias `a`. `reuse-across-append.egg`
+// same function and `history` is known not to alias `v`. `reuse-across-append.egg`
 // in the egglog-encoding repository runs this and checks the proof.
 //
 // The program is on top and stays there. A copy of it comes down under it, and the
 // optimization is done to the copy a step a press: the two sums are marked, which
 // are the same sum under two names; the second is renamed to use the first's name;
 // and then both go up into a line of their own above the append, leaving a variable
-// behind. That last step moves a read of `a` over a write to `history`, which is
+// behind. That last step moves a read of `v` over a write to `history`, which is
 // only right if the two are not the same list, and a bubble says so.
 //
 // Side by side the two boxes would not fit at a size to be read from the back of a
@@ -50,12 +50,12 @@ def box_pad_x = 40.0
 def box_pad_y = 32.0
 
 def before_lines:
-  ["def norm(a, history):",
-   "    history.append(sum(map(lambda x: x * x, a)))",
-   "    return sum(map(lambda y: y * y, a))"]
+  ["def norm(v, history):",
+   "    history.append(sum(map(lambda x: x * x, v)))",
+   "    return sum(map(lambda y: y * y, v))"]
 def after_lines:
-  ["def norm(a, history):",
-   "    n = sum(map(lambda x: x * x, a))",
+  ["def norm(v, history):",
+   "    n = sum(map(lambda x: x * x, v))",
    "    history.append(n)",
    "    return n"]
 
@@ -103,7 +103,7 @@ fun mixed(items :~ List) :: pc.Pict:
 def needs_words:
   pc.stack(~sep: 10.0, ~horiz: #'left,
            mixed([["need analysis result:", #'bold]]),
-           mixed([["a", #'code], [" and ", #'plain], ["history", #'code],
+           mixed([["v", #'code], [" and ", #'plain], ["history", #'code],
                   [" do not alias", #'plain]]))
 
 // ------------------------------------------------------------------ the copy
@@ -111,16 +111,16 @@ def needs_words:
 // press can move one. The code face is monospaced: a column is a character wide.
 def char_w = code_text("0123456789", ~size: code_px).width / 10.0
 fun piece(s :: String) :: pc.Pict: code_text(s, ~size: code_px, ~arrive: #'pop)
-def the_sum = "sum(map(lambda x: x * x, a))"
+def the_sum = "sum(map(lambda x: x * x, v))"
 // the pieces, each one pict for the whole slide
-def w_def = piece("def norm(a, history):")
+def w_def = piece("def norm(v, history):")
 def w_app = piece("history.append(")
 def w_close = piece(")")
 def w_sum = piece(the_sum)
 def w_ret = piece("return ")
 // the second sum, in the pieces its variable divides it into, and the variable
 // under each of its two names
-def w_sum2 = [piece("sum(map(lambda "), piece(": "), piece(" * "), piece(", a))")]
+def w_sum2 = [piece("sum(map(lambda "), piece(": "), piece(" * "), piece(", v))")]
 def w_var :~ Map:
   { "y": [piece("y"), piece("y"), piece("y")], "x": [piece("x"), piece("x"), piece("x")] }
 def sum2_cols = [0, 16, 19, 23]          // where those pieces start, within the sum
@@ -193,6 +193,18 @@ fun slide_program():
   def renamed = Frame(~picts: f_step ++ copy(~name: "x", ~marked: #true))
   def hoisted = Frame(~picts: f_step ++ copy(~hoisted: #true))
   def explained = Frame(~picts: hoisted.picts ++ { #'needs: [needs, 0.0, 0.0, band_above] })
+
+  // The slide's last word, pointing at both programs from the margin left of them.
+  def doable:
+    def words = prose_stack([[["can be done", #'bold]], [["with e-graphs!", #'bold]]])
+    def body_w = make_bubble(words).width
+    // aimed at the corner of each box nearest it, short of the arrow between them
+    def corner = pc.blank(~width: 90.0, ~height: 30.0)
+    bubble_at(corner, ~spot: [left + 6.0, top + before.height - 36.0],
+              ~body: [math.max(20.0, (left - body_w) / 2 - 20.0), arrow_y + arrow_h / 2 - 60.0],
+              ~color: talk_green, ~content: words,
+              ~also: [[corner, [left + 6.0, copy_y + 6.0]]])
+  def done = Frame(~picts: explained.picts ++ { #'doable: [doable, 0.0, 0.0, band_above] })
 
   // The copy coming down: the whole copy, as it will stand, drawn that much higher,
   // starting exactly over the program it is a copy of. It comes up from nothing as it
@@ -277,4 +289,5 @@ fun slide_program():
             magic_press(page, copied, marked),
             magic_press(page, marked, renamed),
             going_up,
-            magic_press(page, hoisted, explained))
+            magic_press(page, hoisted, explained),
+            magic_press(page, explained, done))

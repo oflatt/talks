@@ -61,6 +61,7 @@ export:
   set_transitions
   set_slide_numbers
   set_pan_extent
+  set_tempo
   set_debug_epochs
   set_reveal
   set_reveal_extent
@@ -202,7 +203,7 @@ fun reveal_first(p :: Pict) :: Pict:
 
 // Pan from the previous slide to the next: the old page slides off one edge as
 // the new one comes in from the other.
-def _pan_extent = Array(0.5)
+def _pan_extent = Array(0.6)
 fun set_pan_extent(e :: Real): _pan_extent[0] := e
 
 fun pan_offset(dir, w :: Real, h :: Real):
@@ -363,6 +364,24 @@ def _cut_in = Array(#false)
 //    the page before as slideshow hands it to a transition (#false for the first),
 //    the slide laid on the page, before any transition,
 //    the slide as it is shown: that, with its arrival in front]
+// How long everything takes, as a multiple of what the slides say. A press that
+// says one second is twenty frames, and the viewer waits a twentieth of a second
+// after drawing each: so on a machine that draws a frame in no time a press takes
+// exactly what it says, and on one that takes as long to draw a frame as to wait
+// for the next it takes twice that. A deck paced by eye on the second kind is
+// quick on the first. This stretches every press and every arrival by the one
+// factor, with as many more frames, so the show can be set to the room's machine
+// without touching a slide. The pan between slides has its own length.
+def _tempo = Array(1.0)
+fun set_tempo(k :: Real): _tempo[0] := k
+fun paced(p :: Pict) :: Pict:
+  def k = _tempo[0]
+  if k == 1.0
+  | p
+  | for values(q :~ Pict = p) (i in -1..p.duration):
+      def e = q.epoch_extent(i)
+      if e > 0 | q.epoch_set_extent(i, e * k) | q
+
 def _dry = Array(#false)            // #false, or the turns so far
 def _page_before = Array(#false)
 
@@ -500,9 +519,9 @@ fun do_staged_slide(make, ~title: ttl = #false, ~transition: tr = #false,
     cond
     | _dry[0] && held is_a Pict: dry_slide(held, arrival, handed, ~& kws)
     | ttl && held is_a List: slide(& held, ~title: named, ~& kws)
-    | ttl: slide(held, ~title: named, ~lead_in: lead_in, ~& kws)
+    | ttl: slide(paced(held), ~title: named, ~lead_in: lead_in, ~& kws)
     | held is_a List: slide(& held, ~name: named, ~& kws)
-    | ~else: slide(held, ~name: named, ~lead_in: lead_in, ~& kws)
+    | ~else: slide(paced(held), ~name: named, ~lead_in: lead_in, ~& kws)
 
 expr.macro 'staged_slide:
               $(group_option_sequence

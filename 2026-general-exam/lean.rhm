@@ -35,7 +35,7 @@ fun eg(s :: String, ~color: color = "black") :: pc.Pict: egg(s, ~size: prog_px, 
 def p_term = [eg("((a * 2) / 2) * 2")]
 def p_open = eg("saturate(run {")
 def p_rule1 = eg("x * 2 ⇒ x << 1;", ~color: rule1_color)
-def p_rule2 = eg("(x << 1) / 2 ⇒ x", ~color: rule2_color)
+def p_rule2 = eg("(x * 2) / 2 ⇒ x", ~color: rule2_color)
 def p_close = eg("})")
 def rule_x = prog_x + prog_indent
 def program :~ Map:
@@ -65,8 +65,8 @@ def thm_1:
              ~color: rule1_color)
 def thm_2:
   lean_block(["@[egglog_rule]",
-              "theorem shl_div (x : Expr) :",
-              "    (x <<< 1) / 2 ≈ x := by simp"],
+              "theorem mul_div (x : Expr) :",
+              "    (x * 2) / 2 ≈ x := by simp"],
              ~color: rule2_color)
 def call_egglog:
   lean_block(["def optimize (p : Expr) : Expr :=",

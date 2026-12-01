@@ -5,17 +5,17 @@
 //   saturate(run {
 //       x * 2 ⇒ x << 1;
 //
-//       (x << 1) / 2 ⇒ x
+//       (x * 2) / 2 ⇒ x
 //   })
 //
 // The program is ((a * 2) / 2) * 2, in the notation of arithmetic: operators are
 // infix, and a rule's `⇒` reads "rewrites to" -- the term it matches is made equal
 // to the term after the arrow, with no `union` written. Both rules hold over the
 // natural numbers. The first gives each multiplication a shifted twin. The second
-// matches the division only modulo a * 2 = a << 1, and makes the division equal to
-// a. Congruence then makes the outer multiplication equal to the inner one, with no
-// rule firing. `shift-congruence.egg` in the egglog-encoding repository runs exactly
-// this.
+// cancels the division against the multiplication under it, and makes the division
+// equal to a. Congruence then makes the outer multiplication equal to the inner
+// one, with no rule firing -- so the whole program is equal to a * 2, and to
+// a << 1.
 //
 // A rule is one line -- in this notation it is short enough -- and the two rules
 // have a line's room between them.
@@ -104,7 +104,7 @@ def rule1_segs:
             [#'one, "1"], [#false, ";"]],
            ~color: rule1_color)
 def rule2_segs:
-  egg_segs([[#false, "(x << 1) / 2 "], [#'union, "⇒"], [#false, " x"]], ~color: rule2_color)
+  egg_segs([[#false, "(x * 2) / 2 "], [#'union, "⇒"], [#false, " x"]], ~color: rule2_color)
 
 // the term as one picture, so that a press writes its lines in turn
 def term_block:
@@ -278,6 +278,18 @@ def intro_graph :~ Map:
     #'term_edges: term_edges, #'shl_in_edges: shl_in_edges,
     #'shl_out_edges: shl_out_edges, #'div_edge: div_edge,
     #'congruence_edge: congruence_edge }
+
+// The two multiplications, picked out before the line between them is drawn: no
+// rule makes them equal. The bubble is in the line's own colour and points at both,
+// from the room right of them.
+def bubble_congruent:
+  def [ix :: Real, iy :: Real] = layout[#'mul_in]
+  def [ox :: Real, oy :: Real] = layout[#'mul_out]
+  def node :~ pc.Pict = nodes[#'mul_in]
+  bubble_at(node, ~spot: [ix - node.width / 2, iy - node.height / 2],
+            ~body: [1640.0, 555.0], ~color: congruence_color,
+            ~content: prose([["congruent", #'bold]]),
+            ~also: [[node, [ox - node.width / 2, oy - node.height / 2]]])
 
 // What the e-graph is for, said once it is built.
 def bubble_space:
@@ -478,15 +490,19 @@ fun slide_intro_example():
   def f_match_out = running(#'rule1, in_keys, e_shl_in, ~matched: [#'mul_out])
   def f_shl_out = running(#'rule1, all_keys, e_shl_in ++ shl_out_ops, ~matched: [#'mul_out])
   def f_eq_out = running(#'rule1, all_keys, e_shl_out, ~matched: [#'mul_out])
-  // The second rule: a division of a shift. The division's operand is a * 2, and
-  // it is the shift beside a * 2 that the rule matches, through their dashed line.
-  def f_match_div = running(#'rule2, all_keys, e_shl_out, ~matched: [#'div, #'shl_in])
-  def f_eq_div = running(#'rule2, all_keys, e_div, ~matched: [#'div, #'shl_in])
-  // no rule: the two multiplications have equal operands
-  def f_congruent = Frame(~picts: p7 ++ placed(all_keys), ~edges: e_all)
+  // The second rule: a division of a multiplication by the same 2.
+  def f_match_div = running(#'rule2, all_keys, e_shl_out, ~matched: [#'div, #'mul_in])
+  def f_eq_div = running(#'rule2, all_keys, e_div, ~matched: [#'div, #'mul_in])
+  // No rule: the two multiplications have equal operands. First they are picked
+  // out and said to be congruent, and then the line between them is drawn.
+  def both_muls = placed(all_keys, ~matched: [#'mul_in, #'mul_out])
+  def said_congruent = { #'b_congruent: [bubble_congruent, 0.0, 0.0, band_callout] }
+  def f_congruent_asked = Frame(~picts: p7 ++ both_muls ++ said_congruent, ~edges: e_div)
+  def f_congruent = Frame(~picts: p7 ++ both_muls ++ said_congruent, ~edges: e_all)
   def space_at = [1395.0 - bubble_space.width / 2, 915.0]
   def f_space:
-    Frame(~picts: f_congruent.picts ++ { #'b_space: [bubble_space, space_at[0], space_at[1], band_callout] },
+    Frame(~picts: p7 ++ placed(all_keys)
+                    ++ { #'b_space: [bubble_space, space_at[0], space_at[1], band_callout] },
           ~edges: e_all)
 
   // what leaves the program on each of those presses
@@ -501,9 +517,13 @@ fun slide_intro_example():
   def union_1 = egg_seg_at(rule1_segs, #'union, & rule1_at)
   def union_2 = egg_seg_at(rule2_segs, #'union, & rule2_at)
 
-  fun press(a :: Frame, b :: Frame) :: pc.Pict: magic_press(page, a, b, ~wire: intro_wire)
+  fun press(a :: Frame, b :: Frame, ~extent: extent :: Real = 1.0) :: pc.Pict:
+    magic_press(page, a, b, ~extent: extent, ~wire: intro_wire)
+  // How long each part of the program takes to be written: a line of the program is
+  // read as it comes, so it is given longer than a bubble that names it.
+  def writing = [1.4, 1.0, 1.4, 1.4, 1.0, 1.2, 1.0]
   def presses:
-    (for List (i in 1..written.length()): press(written[i - 1], written[i]))
+    (for List (i in 1..written.length()): press(written[i - 1], written[i], ~extent: writing[i - 1]))
       ++ [fly_press(page, written[written.length() - 1], f_term, term_flights,
                     ~merges: term_merges, ~extent: 1.5),
           press(f_term, f_match_in),
@@ -516,6 +536,7 @@ fun slide_intro_example():
           union_press(page, f_shl_out, f_eq_out, union_1, #'mul_out, #'shl_out, ~over: 180.0),
           press(f_eq_out, f_match_div),
           union_press(page, f_match_div, f_eq_div, union_2, #'a, #'div, ~over: -160.0),
-          press(f_eq_div, f_congruent),
+          press(f_eq_div, f_congruent_asked),
+          press(f_congruent_asked, f_congruent),
           press(f_congruent, f_space)]
   pc.switch(magic_still(page, written[0], ~wire: intro_wire), & presses)

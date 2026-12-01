@@ -111,12 +111,13 @@ def rule_1:
        ";")
 def rule_2:
   Rule(rule2_color,
-       [[e("(x << 1) / 2", ~color: rule2_color)],
+       [[e("(x * 2) / 2", ~color: rule2_color)],
         // The join that matters is written out: the division's operand and some
-        // shift share a leader. The `UF` atoms for the two constants are elided.
+        // multiplication share a leader. The `UF` atoms for the two constants are
+        // elided.
         // The premises take two lines, as the column is half the page.
         [runs([["c / d", rule2_color], [gap ++ "UF(c, s)" ++ gap, equality_color],
-               ["e << f", rule2_color], [gap ++ "UF(e << f, s)", equality_color]]),
+               ["e * f", rule2_color], [gap ++ "UF(e * f, s)", equality_color]]),
          runs([["UF(e, x)" ++ gap ++ "…" ++ gap ++ "UF(c / d, t)", equality_color]])]],
        [e("x", ~color: rule2_color),
         runs([["UF(t, x)", equality_color]])],

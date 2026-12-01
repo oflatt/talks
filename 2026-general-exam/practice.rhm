@@ -18,6 +18,7 @@ import:
   "slidehelpers/main.rhm" open
   "theme.rhm" open
   "slidehelpers/write.rhm".ink_bounds
+  "slidehelpers/write.rhm".write
   pict as pc
   draw
 
@@ -116,6 +117,7 @@ fun pointing(keys :~ List, lines :~ List, ~cx: cx :: Real, ~y: y :: Real,
                 ~at: for List ([m, _, _] in markers): m,
                 ~color: color, ~padding: padding, ~base: 20.0, content)
 
+def grid_time = 4.0
 fun slide_practice():
   def page = page_canvas()
   // One layer for the whole grid, in reading order: `write` plays a layer's parts
@@ -128,7 +130,7 @@ fun slide_practice():
   // what they have in common, over the whole grid
   def all_need:
     def b = make_bubble(~color: talk_red, ~padding: 26.0,
-                        words(["All require e-graph extensions"]))
+                        words(["E-graph extensions are crucial"]))
     layer([[b, slide_width / 2 - b.width / 2, 24.0]])
   // The four features. Three stand between the rows, each under or over what it
   // points at; binding, whose users are all in the bottom row, stands under it.
@@ -144,4 +146,7 @@ fun slide_practice():
   def analysis:
     pointing([#'halide, #'luminal], ["Rewrites require analysis", "and multipatterns"],
              ~cx: 1010.0, ~y: 430.0)
-  staged(page, [grid, more, all_need, proofs, effects, binding, analysis])
+  // The grid is eleven tools, and written at the pace a stage usually is they are
+  // all up in two seconds, three or four on their way at once: too quick to read as
+  // one tool after another. So it is given longer, and they come about two a second.
+  staged(page, [write(grid, ~extent: grid_time), more, all_need, proofs, effects, binding, analysis])

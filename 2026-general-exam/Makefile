@@ -3,6 +3,7 @@
 #   make               build talk.pdf: slideshow's own printer, one page per press
 #   make show          run the talk
 #   make show SKIP=20  run it from slide 21, without building the twenty before
+#   make show TEMPO=1.6  run it with every animation 1.6 times as long (1.4 if not said)
 #   make frames        render every epoch to frames/ as PNGs, for checking a change
 #   make check         list every press and every turn between slides, and fail on anything
 #                      wrong: a press that changes nothing, ink past the page, a bad pan
@@ -28,8 +29,12 @@ all: talk.pdf
 talk.pdf: $(SOURCES)
 	$(RACKET) talk.rhm --widescreen --pdf -c -e -o $@
 
+# `--no-prefetch`: the viewer otherwise draws the first frame of each press ahead of
+# time into a bitmap, and in that bitmap whatever the press is fading out is missing
+# -- the bar behind a rule blinked off for a frame as its press began. Drawn
+# straight to the screen every frame is right, and the presses keep their time.
 show:
-	$(RACKET) talk.rhm $(if $(SKIP),--skip $(SKIP))
+	$(if $(TEMPO),TALK_TEMPO=$(TEMPO) )$(RACKET) talk.rhm --no-prefetch $(if $(SKIP),--skip $(SKIP))
 
 frames:
 	$(RACKET) snapshot.rhm $(FRAMES)

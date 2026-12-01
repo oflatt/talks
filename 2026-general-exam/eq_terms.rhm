@@ -61,8 +61,9 @@ def between :~ Map:
   { #'eq_in: [985.0, 600.0], #'eq_a: [1155.0, 770.0],
     #'eq_out: [1360.0, 1005.0], #'eq_mid: [1725.0, 985.0] }
 
-// The term transitivity adds, for the slide to point at: the two shifts are equal,
-// though no rule said so. It stands under both, left of the lower one.
+// The term transitivity adds, for the slide to point at: the upper shift and the
+// whole program are equal, though nothing said so directly. It stands under both,
+// at the foot of the graph on the left.
 def extra_at = [800.0, 1000.0]
 
 // An `Eq` or a `UF` term: whole, or as its box and the name in it.
@@ -150,8 +151,9 @@ fun slide_eq_terms():
   def said = { #'explicit: [explicit, 70.0, 610.0, band_callout] }
   // Why `Eq` terms are a poor way to store it: equality is transitive, so the
   // relation needs a term for every pair of equal terms, not only the pairs a rule
-  // made equal. One of those is drawn -- the two shifts, equal by way of the two
-  // multiplications -- and the bubble that says so points at it.
+  // made equal. One of those is drawn, the third side of a triangle: the upper shift
+  // equals a * 2, a * 2 equals the whole program, and so the upper shift equals the
+  // whole program. The bubble that says so points at it.
   def [extra_x :: Real, extra_y :: Real] = extra_at
   def extra_box = link_box()
   def extra_name = link_name("Eq")
@@ -164,7 +166,7 @@ fun slide_eq_terms():
     { #'extra: centred(extra_box, extra_x, extra_y),
       [#'name, #'extra]: centred(extra_name, extra_x, extra_y) ++ [band_nodes + 1],
       #'poor: [poor, 0.0, 0.0, band_callout] }
-  def extra_edges = [[#'link, #'extra, #'shl_out], [#'link, #'extra, #'shl_in]]
+  def extra_edges = [[#'link, #'extra, #'mul_out], [#'link, #'extra, #'shl_in]]
   // the term that leads the larger class, named
   def leader:
     def [lx :: Real, ly :: Real] = spread[#'mul_in]
