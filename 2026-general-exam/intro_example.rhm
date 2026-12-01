@@ -519,11 +519,8 @@ fun slide_intro_example():
 
   fun press(a :: Frame, b :: Frame, ~extent: extent :: Real = 1.0) :: pc.Pict:
     magic_press(page, a, b, ~extent: extent, ~wire: intro_wire)
-  // How long each part of the program takes to be written: a line of the program is
-  // read as it comes, so it is given longer than a bubble that names it.
-  def writing = [1.4, 1.0, 1.4, 1.4, 1.0, 1.2, 1.0]
   def presses:
-    (for List (i in 1..written.length()): press(written[i - 1], written[i], ~extent: writing[i - 1]))
+    (for List (i in 1..written.length()): press(written[i - 1], written[i]))
       ++ [fly_press(page, written[written.length() - 1], f_term, term_flights,
                     ~merges: term_merges, ~extent: 1.5),
           press(f_term, f_match_in),

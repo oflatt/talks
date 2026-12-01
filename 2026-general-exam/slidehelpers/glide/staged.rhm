@@ -204,7 +204,7 @@ fun reveal_first(p :: Pict) :: Pict:
 
 // Pan from the previous slide to the next: the old page slides off one edge as
 // the new one comes in from the other.
-def _pan_extent = Array(0.6)
+def _pan_extent = Array(0.5)
 fun set_pan_extent(e :: Real): _pan_extent[0] := e
 
 fun pan_offset(dir, w :: Real, h :: Real):
