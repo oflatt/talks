@@ -22,11 +22,15 @@
 // The lowering is simplified from the paper's. Every term has a link to itself
 // from the moment it is made (`UF(e, e)`), which is what lets a query ask for the
 // leader of a term that is its own leader; the slide neither writes those inserts
-// nor draws those links. And a rewrite links the new term to the matched term's
-// leader directly, where the paper links both sides to the smaller of the two
-// (`min`). A constant in a pattern is matched like any other operand, up to
+// nor draws those links. And a rewrite links the new term to the term the rule
+// matched, as it is stored, where the paper links both sides to the smaller of the
+// two (`min`); path compression then takes the link on to the leader. A constant in a pattern is matched like any other operand, up to
 // equality: the operand and the constant share a leader (`UF(d, y)`, `UF(2, y)`),
-// not "the operand's leader is the constant". The congruence rule says which of the
+// not "the operand's leader is the constant". A pattern variable that the pattern
+// uses once -- `x`, in both rules -- is bound to the operand as it is stored, with
+// no look-up of its leader: the paper looks the leader up (`UF(c, x)`), so that
+// what the rule builds is built from leaders, and the result here is the same up
+// to equality. The congruence rule says which of the
 // two classes' leaders wins by `y < z`, the paper's `y = min(y, z) ∧ y ≠ z`.
 
 import:
@@ -51,6 +55,9 @@ def indent = 50.0
 def leading = 50.0
 def top = 150.0
 fun line_y(i :: Real) :: Real: top + i * leading
+// Room between two rules, and over the line that closes the first run, in rows.
+def rule_gap = 0.5
+def close_gap = 0.2
 def trace_color = draw.Color(0, 128, 116)
 def comment_color = draw.Color(125, 125, 125)
 
@@ -80,9 +87,7 @@ def close_low = runs([["}", "black"], [";", equality_color]])
 //
 // A rule is in pieces -- the lines of its query, its arrow or its line, and what it
 // does -- so that a press can rewrite one of them where it stands. `[source,
-// lowered]` for the two that change. Where the source rewrites the term it matched,
-// the lowered rule has a variable for that term's leader: `t`, which the query now
-// has to ask for.
+// lowered]` for the two that change.
 //
 // A piece of a line set on its own is only as tall as its own face, and the line it
 // belongs to is as tall as the tallest face in it. `drop_of` is how far down a piece
@@ -109,15 +114,18 @@ class Rule(color, query :: List, action :: List, trace :: pc.Pict, last :: Strin
     rule_line(math.max(& (for List (l :: pc.Pict in query[1] :~ List): l.width),
                        (action[1] :~ pc.Pict).width + trace.width),
               color)
+// In a lowered rule, what the source rule wrote keeps the rule's colour -- its
+// pattern, its constant, the term it rewrites to -- and only what the pass added is
+// pink.
 def rule_1:
   Rule(rule1_color,
        [[e("x * 2", ~color: rule1_color)],
-        [runs([["c * d", rule1_color],
-               [gap ++ "UF(c, x)" ++ gap ++ "UF(d, y)" ++ gap ++ "UF(2, y)" ++ gap ++ "UF(c * d, t)",
-                equality_color]])]],
+        [runs([["x * d", rule1_color], [gap ++ "UF(d, y)" ++ gap ++ "UF(", equality_color],
+               ["2", rule1_color], [", y)", equality_color]])]],
        [e("x << 1", ~color: rule1_color),
-        runs([["UF(x << 1, t)", equality_color]])],
-       popped(e(", ProofTrace(1, c, d, x, y, t)", ~color: trace_color), ~weight: 0.5),
+        runs([["UF(", equality_color], ["x << 1", rule1_color], [", ", equality_color],
+              ["x * d", rule1_color], [")", equality_color]])],
+       popped(e(", ProofTrace(1, x, d, y)", ~color: trace_color), ~weight: 0.5),
        ";",
        popped(e("x * 2 ⇒ x << 1", ~color: rule1_color), ~weight: 0.5))
 def rule_2:
@@ -126,16 +134,42 @@ def rule_2:
         // The join that matters: the division's operand and some multiplication
         // share a leader. The two constants are one 2, so the multiplication's second
         // operand and the division's share a leader with it, the one `y`.
-        // The premises take two lines, as the column is half the page.
         [runs([["c / d", rule2_color], [gap ++ "UF(c, s)" ++ gap, equality_color],
-               ["e * f", rule2_color], [gap ++ "UF(e * f, s)", equality_color]]),
-         runs([["UF(e, x)" ++ gap ++ "UF(f, y)" ++ gap ++ "UF(d, y)" ++ gap ++ "UF(2, y)" ++ gap
-                  ++ "UF(c / d, t)", equality_color]])]],
+               ["x * f", rule2_color], [gap ++ "UF(", equality_color], ["x * f", rule2_color],
+               [", s)", equality_color]]),
+         runs([["UF(f, y)" ++ gap ++ "UF(d, y)" ++ gap ++ "UF(", equality_color],
+               ["2", rule2_color], [", y)", equality_color]])]],
        [e("x", ~color: rule2_color),
-        runs([["UF(t, x)", equality_color]])],
-       popped(e(", ProofTrace(2, c, d, e, f, s, x, y, t)", ~color: trace_color), ~weight: 0.5),
+        runs([["UF(", equality_color], ["c / d", rule2_color], [", ", equality_color],
+              ["x", rule2_color], [")", equality_color]])],
+       popped(e(", ProofTrace(2, c, d, x, f, s, y)", ~color: trace_color), ~weight: 0.5),
        "",
        popped(e("(x * 2) / 2 ⇒ x", ~color: rule2_color), ~weight: 0.5))
+// What the premises the pass added say, one bubble for each rule: the atoms that
+// match up to equality. Each points at its atoms -- the first from the band over
+// the program, the second from the room right of its rule's last rows -- and both
+// stay once they are there.
+fun said_small(lines :~ List) :: pc.Pict:
+  pc.stack(~sep: 4.0, ~horiz: #'left,
+           & for List (s in lines): prose_text(s, ~size: 32.0, ~bold: #true))
+fun atoms_at(before :~ List, atoms :~ List, row :: Real) :: List:
+  def lead = runs(before)
+  def span = runs(atoms)
+  [pc.blank(~width: span.width, ~height: span.height), [x0 + indent + lead.width, line_y(row)]]
+def note_1:
+  def [aim, spot] = atoms_at([["x * d" ++ gap, equality_color]],
+                             [["UF(d, y)" ++ gap ++ "UF(2, y)", equality_color]], 2.0)
+  { #'note_1: [bubble_at(aim, ~spot: spot, ~body: [540.0, 92.0],
+                         ~content: said_small(["2 and d share a leader"])),
+               0.0, 0.0, band_callout] }
+def note_2:
+  def [aim, spot] = atoms_at([["c / d" ++ gap, equality_color]],
+                             [["UF(c, s)" ++ gap ++ "x * f" ++ gap ++ "UF(x * f, s)", equality_color]],
+                             4.0 + rule_gap)
+  { #'note_2: [bubble_at(aim, ~spot: spot, ~body: [760.0, line_y(5.6 + rule_gap)],
+                         ~content: said_small(["c and x * f", "share a leader"])),
+               0.0, 0.0, band_callout] }
+
 // where the rules as written stand: right of the wider of the two lowered rules
 def orig_x = x0 + indent + math.max(rule_1.line.width, rule_2.line.width) + 46.0
 // How many rows a rule takes: the lines of its query, and one more for what it
@@ -204,9 +238,6 @@ def m_congr_trace = popped(e(", ProofTrace(4, a, b, c, d, r, q, y, z)", ~color: 
 fun remark(s :: String) :: pc.Pict:
   prose_text(s, ~size: 28.0, ~italic: #true, ~color: comment_color, ~arrive: #'pop)
 def m_x = x0 + indent
-// Room between two rules, and over the line that closes the first run, in rows.
-def rule_gap = 0.5
-def close_gap = 0.2
 // The rows of the maintenance run: its opening and the first word, the first rule's
 // two rows, the second word, the three rows of the second rule, the mark for the
 // rules not shown, and its close. They are under the program as it stands once both
@@ -214,7 +245,7 @@ def close_gap = 0.2
 def m_top = 2.0 + 2 + rule_gap + 3 + close_gap + 1.0
 def m_rows:
   [m_top, m_top + 1.0, m_top + 2.0, m_top + 3.2, m_top + 4.2, m_top + 5.2, m_top + 6.2,
-   m_top + 7.2, m_top + 8.2]
+   m_top + 7.45, m_top + 8.45]
 fun m_at(key, p :: pc.Pict, row :: Real) :: Map: { key: [p, m_x, line_y(row) + drop_of(p)] }
 fun m_line_at(key, w :: Real, row :: Real) :: Map:
   { key: [rule_line(w, equality_color), m_x, line_y(row) - line_rise] }
@@ -236,6 +267,9 @@ def m_congr_at:
     ++ m_line_at(#'m_congr_line, m_congr_1.width, m_rows[6])
     ++ m_at(#'m_congr_then, m_congr_then, m_rows[6])
     ++ m_at(#'m_more, m_more, m_rows[7])
+    // said what, so that it is not read as more of the congruence rule
+    ++ { #'m_more_is: [remark("more rules: two parents, congruence for / and <<"), m_x + m_more.width + 18.0,
+                       line_y(m_rows[7]) + 5.0] }
 // with the first rule's line made as long as what is now under it
 def m_traces:
   m_line_at(#'m_compress_line, m_compress_then.width + m_compress_trace.width, m_rows[2])
@@ -292,18 +326,25 @@ fun slide_lowering():
   def fixed = { #'insert: [l_insert, x0, line_y(0.0)], #'open: [l_open, x0, line_y(1.0)] }
   // `~room1` and `~room2` leave rows under the first rule and under the second: the
   // room a rule is about to take.
+  // `~notes` is how many of the two bubbles about the queries there are so far.
   fun program(~q1: q1 :: Int, ~a1: a1 :: Int, ~q2: q2 :: Int, ~a2: a2 :: Int,
               ~closed: closed :: Int, ~traced: traced :: Boolean = #false,
-              ~room1: room1 :: Int = 0, ~room2: room2 :: Int = 0) :: Map:
+              ~room1: room1 :: Int = 0, ~room2: room2 :: Int = 0,
+              ~notes: notes :: Int = 2) :: Map:
     def row_2 = 2.0 + rule_rows(rule_1, q1, a1) + room1 + rule_gap
     def row_close = row_2 + rule_rows(rule_2, q2, a2) + room2 + close_gap
-    fixed ++ rule_at(1, rule_1, 2.0, ~query: q1, ~action: a1, ~trace: traced)
+    fixed ++ (if notes > 0 | note_1 | {}) ++ (if notes > 1 | note_2 | {})
+      ++ rule_at(1, rule_1, 2.0, ~query: q1, ~action: a1, ~trace: traced)
       ++ rule_at(2, rule_2, row_2, ~query: q2, ~action: a2, ~trace: traced)
       ++ { #'close: [(if closed == 0 | close_src | close_low), x0, line_y(row_close)] }
-  def source = program(~q1: 0, ~a1: 0, ~q2: 0, ~a2: 0, ~closed: 0)
-  def step_1 = program(~q1: 1, ~a1: 0, ~q2: 0, ~a2: 0, ~closed: 0)
-  def step_2 = program(~q1: 1, ~a1: 1, ~q2: 0, ~a2: 0, ~closed: 0)
-  def step_3 = program(~q1: 1, ~a1: 1, ~q2: 1, ~a2: 1, ~closed: 0)
+  def source = program(~q1: 0, ~a1: 0, ~q2: 0, ~a2: 0, ~closed: 0, ~notes: 0)
+  def step_1 = program(~q1: 1, ~a1: 0, ~q2: 0, ~a2: 0, ~closed: 0, ~notes: 0)
+  // what the first rule's new premises say
+  def step_1_said = program(~q1: 1, ~a1: 0, ~q2: 0, ~a2: 0, ~closed: 0, ~notes: 1)
+  def step_2 = program(~q1: 1, ~a1: 1, ~q2: 0, ~a2: 0, ~closed: 0, ~notes: 1)
+  def step_3 = program(~q1: 1, ~a1: 1, ~q2: 1, ~a2: 1, ~closed: 0, ~notes: 1)
+  // and the second rule's
+  def step_3_said = program(~q1: 1, ~a1: 1, ~q2: 1, ~a2: 1, ~closed: 0)
   def lowered_program = program(~q1: 1, ~a1: 1, ~q2: 1, ~a2: 1, ~closed: 1)
   def step_4 = lowered_program ++ m_opened(0)
   def step_5 = lowered_program ++ m_opened(1) ++ m_compress_at
@@ -316,12 +357,12 @@ fun slide_lowering():
     magic_press(page, Frame(~picts: a), Frame(~picts: b), ~extent: extent)
   // the first rule's rewrite becomes a link, on a row of its own under a line
   def first_link:
-    def roomy = program(~q1: 1, ~a1: 0, ~q2: 0, ~a2: 0, ~closed: 0, ~room1: 1)
-    in_turn(turn(step_1, roomy, 0.4), turn(roomy, step_2, 0.9))
+    def roomy = program(~q1: 1, ~a1: 0, ~q2: 0, ~a2: 0, ~closed: 0, ~room1: 1, ~notes: 1)
+    in_turn(turn(step_1_said, roomy, 0.4), turn(roomy, step_2, 0.9))
   // the second rule: room, its query, and then its link
   def second_rule:
-    def roomy = program(~q1: 1, ~a1: 1, ~q2: 0, ~a2: 0, ~closed: 0, ~room2: 2)
-    def asked = program(~q1: 1, ~a1: 1, ~q2: 1, ~a2: 0, ~closed: 0, ~room2: 1)
+    def roomy = program(~q1: 1, ~a1: 1, ~q2: 0, ~a2: 0, ~closed: 0, ~room2: 2, ~notes: 1)
+    def asked = program(~q1: 1, ~a1: 1, ~q2: 1, ~a2: 0, ~closed: 0, ~room2: 1, ~notes: 1)
     in_turn(turn(step_2, roomy, 0.4), turn(roomy, asked, 0.9), turn(asked, step_3, 0.8))
   // the maintenance rules: the run's close goes down, and then the rule is written
   def first_m = in_turn(turn(step_4, lowered_program ++ m_opened(1), 0.4),
@@ -361,7 +402,8 @@ fun slide_lowering():
     page,
     [Frame(~picts: source),
      // lowering: the first rule's query, then its union; the second rule; the schedule
-     Frame(~picts: step_1), Frame(~picts: step_2), Frame(~picts: step_3), Frame(~picts: step_4),
+     Frame(~picts: step_1), Frame(~picts: step_1_said), Frame(~picts: step_2), Frame(~picts: step_3),
+     Frame(~picts: step_3_said), Frame(~picts: step_4),
      // the maintenance rules the schedule now saturates
      Frame(~picts: step_5), Frame(~picts: lowered),
      // and the lowered program, run: the first command lit, and then that command
@@ -371,7 +413,7 @@ fun slide_lowering():
      // a record of each firing, for proofs
      traced],
     ~press_of: fun (i):
-                 (i == 2 && first_link) || (i == 3 && second_rule) || (i == 5 && first_m)
-                   || (i == 6 && second_m),
+                 (i == 3 && first_link) || (i == 4 && second_rule) || (i == 7 && first_m)
+                   || (i == 8 && second_m),
     // the operand arrows in grey, as on the slide before: the links cross them
     ~wire: link_wire(~operands: draw.Color(120, 120, 120)))
