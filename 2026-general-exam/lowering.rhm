@@ -117,22 +117,23 @@ def rule_1:
                 equality_color]])]],
        [e("x << 1", ~color: rule1_color),
         runs([["UF(x << 1, t)", equality_color]])],
-       popped(e(", ProofTrace(1, c, d, x, t)", ~color: trace_color), ~weight: 0.5),
+       popped(e(", ProofTrace(1, c, d, x, y, t)", ~color: trace_color), ~weight: 0.5),
        ";",
        popped(e("x * 2 ⇒ x << 1", ~color: rule1_color), ~weight: 0.5))
 def rule_2:
   Rule(rule2_color,
        [[e("(x * 2) / 2", ~color: rule2_color)],
-        // The join that matters is written out: the division's operand and some
-        // multiplication share a leader. The `UF` atoms for the two constants are
-        // elided.
+        // The join that matters: the division's operand and some multiplication
+        // share a leader. The two constants are one 2, so the multiplication's second
+        // operand and the division's share a leader with it, the one `y`.
         // The premises take two lines, as the column is half the page.
         [runs([["c / d", rule2_color], [gap ++ "UF(c, s)" ++ gap, equality_color],
                ["e * f", rule2_color], [gap ++ "UF(e * f, s)", equality_color]]),
-         runs([["UF(e, x)" ++ gap ++ "…" ++ gap ++ "UF(c / d, t)", equality_color]])]],
+         runs([["UF(e, x)" ++ gap ++ "UF(f, y)" ++ gap ++ "UF(d, y)" ++ gap ++ "UF(2, y)" ++ gap
+                  ++ "UF(c / d, t)", equality_color]])]],
        [e("x", ~color: rule2_color),
         runs([["UF(t, x)", equality_color]])],
-       popped(e(", ProofTrace(2, …)", ~color: trace_color), ~weight: 0.5),
+       popped(e(", ProofTrace(2, c, d, e, f, s, x, y, t)", ~color: trace_color), ~weight: 0.5),
        "",
        popped(e("(x * 2) / 2 ⇒ x", ~color: rule2_color), ~weight: 0.5))
 // where the rules as written stand: right of the wider of the two lowered rules
@@ -199,7 +200,7 @@ def m_close = runs([["})", equality_color], [")", "black"]])
 def m_more = runs([["…", equality_color]])
 // the record each maintenance rule leaves, as the program's two rules do
 def m_compress_trace = popped(e(", ProofTrace(3, a, b, c)", ~color: trace_color), ~weight: 0.5)
-def m_congr_trace = popped(e(", ProofTrace(4, …)", ~color: trace_color), ~weight: 0.5)
+def m_congr_trace = popped(e(", ProofTrace(4, a, b, c, d, r, q, y, z)", ~color: trace_color), ~weight: 0.5)
 fun remark(s :: String) :: pc.Pict:
   prose_text(s, ~size: 28.0, ~italic: #true, ~color: comment_color, ~arrive: #'pop)
 def m_x = x0 + indent
